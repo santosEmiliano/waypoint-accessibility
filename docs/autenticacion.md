@@ -2,7 +2,7 @@
 
 Cómo funcionan el token, las sesiones y los permisos en el backend (issues #22 y #23). El contrato con la app está en `docs/api.md`; aquí está lo que ese documento deja a cargo del backend.
 
-Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` (`npm run dev` y `npm start` ya lo usan), así que un archivo `.js` puede importar estos módulos sin compilar nada.
+Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` (`npm run dev` y `npm start` ya lo usan), sin compilar. Los imports van sin extensión, como en `app.ts`: con `.ts` falla `npm run typecheck`.
 
 ## Contraseñas (`auth/contrasenas.ts`)
 
@@ -13,7 +13,7 @@ Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` 
 
 ## Token y sesión (`auth/token.ts`, `auth/sesiones.ts`)
 
-- El token es un **JWT HS256** firmado con `JWT_SECRET` (mínimo 16 caracteres; si falta o es corto, el servidor falla en vez de firmar con un secreto débil). Vence a las `JWT_EXPIRES_IN` (8 h por defecto).
+- El token es un **JWT HS256** firmado con `JWT_SECRET` (mínimo 16 caracteres). Si falta o es corto, el servidor arranca igual, pero se niega a firmar o revisar tokens: cada login y cada ruta protegida responde `500 ERROR_INTERNO` y la causa sale en la consola, en vez de firmar con un secreto débil. Vence a las `JWT_EXPIRES_IN` (8 h por defecto).
 - Solo lleva el id del usuario (`sub`) y el id de la sesión (`jti`). **El rol no va en el token**: se lee de la BD en cada petición, así que un cambio de rol surte efecto al instante.
 - Cada token tiene una **sesión en Redis** (`sesion:<jti>`) que Redis borra sola cuando el token vence. Un token solo sirve mientras su sesión exista: al cerrar sesión se borra y el token responde `401` aunque no haya vencido.
 
@@ -34,8 +34,8 @@ const almacen = crearAlmacenRedis(await obtenerRedis());
 
 ## Proteger rutas (`auth/middleware.ts`)
 
-```js
-import { autenticar, requerirRol, soloOperador } from "./auth/middleware.ts";
+```ts
+import { autenticar, requerirRol, soloOperador } from "./auth/middleware";
 
 app.get("/auth/usuario", autenticar, (req, res) => { /* req.usuario */ });
 app.get("/admin/reportes", autenticar, soloOperador, (req, res) => { /* ... */ });
