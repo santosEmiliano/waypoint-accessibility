@@ -143,16 +143,21 @@ void main() {
   testWidgets('se puede filtrar por categoría', (tester) async {
     await abrirListado(tester);
 
-    await tester.tap(find.bySemanticsLabel('Filtrar por categoría'));
+    await tester.tap(find.bySemanticsLabel('Filtrar reportes'));
     await tester.pumpAndSettle();
-    // "Otro" va al final de la lista.
+    // "Otro" es la última categoría.
     final y = tester.getTopLeft;
     expect(
       y(find.text('Otro')).dy,
-      greaterThan(y(find.text('Señalización')).dy),
+      greaterThanOrEqualTo(y(find.text('Señalización')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Otro')).dx,
+      greaterThan(tester.getTopLeft(find.text('Señalización')).dx),
     );
 
     await tester.tap(find.text('Elevadores'));
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Categoría: Elevadores'), findsOneWidget);
@@ -163,6 +168,56 @@ void main() {
     await tester.tap(find.byTooltip('Quitar el filtro de categoría'));
     await tester.pumpAndSettle();
     expect(find.text(rampa), findsOneWidget);
+  });
+
+  testWidgets('la hoja de filtros muestra la parada elegida y la quita', (
+    tester,
+  ) async {
+    await abrirListado(tester);
+
+    // Se filtra por parada desde la hoja.
+    await tester.tap(find.bySemanticsLabel('Filtrar reportes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('En análisis').last);
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parada: En análisis'), findsOneWidget);
+    expect(find.text(elevador), findsNothing);
+
+    // Al volver a abrirla, la parada sale elegida y no "Todas".
+    await tester.tap(find.bySemanticsLabel('Filtrar reportes'));
+    await tester.pumpAndSettle();
+    bool elegida(Finder f) =>
+        tester.getSemantics(f).flagsCollection.isSelected.toBoolOrNull() ??
+        false;
+    final hoja = find.byType(BottomSheet);
+    Finder opcion(String nombre) => find
+        .descendant(of: hoja, matching: find.bySemanticsLabel(nombre))
+        .first;
+    expect(elegida(opcion('En análisis')), isTrue);
+    expect(elegida(opcion('Todas')), isFalse);
+
+    // Y se puede quitar desde ahí.
+    await tester.tap(find.text('Quitar todos'));
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parada: En análisis'), findsNothing);
+    expect(find.text(elevador), findsOneWidget);
+  });
+
+  testWidgets('cerrar la hoja sin aplicar no cambia nada', (tester) async {
+    final repo = RepositorioPrueba();
+    await abrirListado(tester, repositorio: repo);
+    final antes = repo.pedidos.length;
+
+    await tester.tap(find.bySemanticsLabel('Filtrar reportes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elevadores'));
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Categoría: Elevadores'), findsNothing);
+    expect(repo.pedidos.length, antes);
   });
 
   testWidgets('el operador ve "Reportes" con los de todos', (tester) async {
@@ -186,7 +241,27 @@ void main() {
     await tester.tap(find.text(elevador));
     await tester.pumpAndSettle();
 
-    expect(find.text('Detalle del reporte'), findsOneWidget);
+    expect(find.text('Recorrido'), findsOneWidget);
+    expect(find.text('Reporte 2'), findsOneWidget);
+    // El dock se sigue viendo encima del detalle.
+    expect(find.text('Inicio'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mis reportes'), findsOneWidget);
+  });
+
+  testWidgets('tocar Reportes en el detalle regresa al listado', (
+    tester,
+  ) async {
+    await abrirListado(tester);
+    await tester.tap(find.text(elevador));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Reportes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recorrido'), findsNothing);
+    expect(find.text('Mis reportes'), findsOneWidget);
   });
 
   testWidgets('si falla la carga se puede reintentar', (tester) async {

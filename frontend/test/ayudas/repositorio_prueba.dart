@@ -4,13 +4,16 @@ import 'package:waypoint/servicios/repositorio_falso.dart';
 import 'package:waypoint/servicios/repositorio_waypoint.dart';
 
 /// Repositorio falso sin espera que puede quedarse sin reportes o fallar
-/// las primeras [fallas] peticiones de reportes.
 class RepositorioPrueba extends RepositorioFalso {
-  RepositorioPrueba({this.vacio = false, this.fallas = 0})
-    : super(retraso: Duration.zero);
+  RepositorioPrueba({
+    this.vacio = false,
+    this.fallas = 0,
+    this.fallasDetalle = 0,
+  }) : super(retraso: Duration.zero);
 
   final bool vacio;
   int fallas;
+  int fallasDetalle;
 
   /// Cuántas veces se pidió la lista de reportes, con qué filtros.
   final pedidos = <({int? idEstado, int? limite, int desde})>[];
@@ -44,6 +47,15 @@ class RepositorioPrueba extends RepositorioFalso {
       desde: desde,
       orden: orden,
     );
+  }
+
+  @override
+  Future<Reporte> obtenerReporte(int id) async {
+    if (fallasDetalle > 0) {
+      fallasDetalle--;
+      throw const ErrorApi.sinConexion();
+    }
+    return super.obtenerReporte(id);
   }
 
   @override
