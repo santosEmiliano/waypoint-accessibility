@@ -9,7 +9,29 @@ const { obtenerRedis, cerrarRedis } = await import("../src/redis");
 
 // Cliente falso cuya conexión termina cuando la prueba decide
 function clienteFalso(conectar: () => Promise<void> = () => Promise.resolve()) {
-  return { on: vi.fn(), connect: vi.fn(conectar), quit: vi.fn(() => Promise.resolve()) };
+  return {
+    on: vi.fn(),
+    connect: vi.fn(conectar),
+    quit: vi.fn(() => Promise.resolve()),
+    destroy: vi.fn(),
+  };
+}
+
+type OpcionesCliente = {
+  disableOfflineQueue?: boolean;
+  socket?: { connectTimeout?: number; reconnectStrategy?: (intentos: number, causa: Error) => unknown };
+};
+
+// Las opciones con las que se creó el último cliente
+function opcionesUsadas(): OpcionesCliente {
+  return createClient.mock.calls.at(-1)?.[0] as OpcionesCliente;
+}
+
+// El manejador que el código registró para un evento del cliente falso
+function manejador(cliente: ReturnType<typeof clienteFalso>, evento: string): () => void {
+  const llamada = cliente.on.mock.calls.find(([nombre]) => nombre === evento);
+  if (!llamada) throw new Error(`No se registró el evento ${evento}`);
+  return llamada[1] as () => void;
 }
 
 beforeEach(() => {
@@ -64,6 +86,50 @@ describe("obtenerRedis", () => {
     const segundo = clienteFalso();
     createClient.mockReturnValueOnce(segundo);
     expect(await obtenerRedis()).toBe(segundo);
+  });
+
+  it("si quit falla (Redis caído), cerrarRedis corta la conexión de golpe", async () => {
+    const cliente = clienteFalso();
+    cliente.quit.mockRejectedValueOnce(new Error("The client is offline"));
+    createClient.mockReturnValueOnce(cliente);
+    await obtenerRedis();
+    await cerrarRedis();
+    expect(cliente.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el cliente se cierra por su cuenta, la siguiente petición abre uno nuevo", async () => {
+    const primero = clienteFalso();
+    createClient.mockReturnValueOnce(primero);
+    await obtenerRedis();
+    manejador(primero, "end")();
+
+    const segundo = clienteFalso();
+    createClient.mockReturnValueOnce(segundo);
+    expect(await obtenerRedis()).toBe(segundo);
+  });
+
+  it("sin conexión con Redis, los comandos fallan al momento en vez de esperar en cola", async () => {
+    createClient.mockReturnValue(clienteFalso());
+    await obtenerRedis();
+    expect(opcionesUsadas().disableOfflineQueue).toBe(true);
+    expect(opcionesUsadas().socket?.connectTimeout).toBeGreaterThan(0);
+  });
+
+  it("en la primera conexión se rinde al primer fallo; ya conectado, sigue reintentando", async () => {
+    let terminarConexion!: () => void;
+    createClient.mockReturnValue(clienteFalso(() => new Promise<void>((resolve) => (terminarConexion = resolve))));
+    const pendiente = obtenerRedis();
+    const estrategia = opcionesUsadas().socket!.reconnectStrategy!;
+    const causa = new Error("ECONNREFUSED");
+
+    // Todavía no conecta: devolver el error hace que connect() falle en vez de esperar para siempre
+    expect(estrategia(0, causa)).toBe(causa);
+
+    terminarConexion();
+    await pendiente;
+    // Ya conectado: espera un poco más en cada intento, hasta 2 s
+    expect(estrategia(1, causa)).toBe(100);
+    expect(estrategia(50, causa)).toBe(2000);
   });
 
   it("sin REDIS_URL lanza un error claro", async () => {
