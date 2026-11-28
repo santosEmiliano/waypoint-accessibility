@@ -19,8 +19,13 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 const INVISIBLES = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 // Etiquetas HTML: un "<" seguido de una letra o de "/letra", hasta el ">". Así "rampa < 2 m" no se toca
 const ETIQUETA_HTML = /<\/?[a-zA-Z][^<>]*>/g;
-// Un comentario HTML completo, que puede esconder etiquetas
-const COMENTARIO_HTML = /<!--[\s\S]*?-->/g;
+// Un comentario HTML, que puede esconder etiquetas. Si no se cierra, llega hasta el final del texto
+// (así lo lee el navegador). Sin el `|$`, un texto con muchos "<!--" sin cerrar hacía que la búsqueda
+// recorriera el resto del texto desde cada uno y tardara segundos (ReDoS).
+const COMENTARIO_HTML = /<!--[\s\S]*?(?:-->|$)/g;
+// Vueltas de limpieza. Una etiqueta escondida dentro de otra ("<scr<b>ipt>") necesita dos; si después
+// de estas todavía queda algo que parece etiqueta, se quitan los "<" y ">" sueltos.
+const VUELTAS_MAXIMAS = 5;
 
 export type OpcionesLimpieza = {
   // true: conserva los saltos de línea (descripciones). false: los cambia por un espacio (títulos)
@@ -31,12 +36,16 @@ export type OpcionesLimpieza = {
 export function limpiarTexto(texto: string, { multilinea = true }: OpcionesLimpieza = {}): string {
   let limpio = texto.normalize("NFC").replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(INVISIBLES, "");
 
-  // Se repite porque quitar una etiqueta puede juntar los pedazos de otra: "<scr<b>ipt>"
-  let anterior: string;
-  do {
+  // Se repite porque quitar una etiqueta puede juntar los pedazos de otra: "<scr<b>ipt>".
+  // Con un tope: cientos de etiquetas anidadas a propósito harían cientos de vueltas sobre todo el texto.
+  let anterior = "";
+  for (let vuelta = 0; vuelta < VUELTAS_MAXIMAS && limpio !== anterior; vuelta++) {
     anterior = limpio;
     limpio = limpio.replace(COMENTARIO_HTML, "").replace(ETIQUETA_HTML, "");
-  } while (limpio !== anterior);
+  }
+  if (limpio !== anterior && limpio.replace(COMENTARIO_HTML, "").replace(ETIQUETA_HTML, "") !== limpio) {
+    limpio = limpio.replace(/[<>]/g, "");
+  }
 
   if (!multilinea) limpio = limpio.replace(/[\n\t]+/g, " ");
   return limpio;

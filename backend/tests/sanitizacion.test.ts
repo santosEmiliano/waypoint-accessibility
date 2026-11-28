@@ -70,6 +70,37 @@ describe("limpiarTexto: entradas maliciosas básicas", () => {
   });
 });
 
+describe("limpiarTexto: entradas hechas para trabar el servidor (ReDoS)", () => {
+  // Antes de la corrección, este cuerpo de 11 KB tardaba unos 17 s en limpiarse y bloqueaba el
+  // servidor para todos, sin token. El tope es amplio para que no falle en una computadora lenta.
+  it("limpia en menos de 1 s muchos comentarios sin cerrar y etiquetas anidadas", () => {
+    const malicioso = "<!--".repeat(1600) + "<".repeat(1600) + "a>".repeat(1600);
+    const inicio = performance.now();
+    const limpio = limpiarTexto(malicioso);
+    expect(performance.now() - inicio).toBeLessThan(1000);
+    expect(limpio).toBe("");
+  });
+
+  it("limpia en menos de 1 s cientos de etiquetas anidadas y no deja ninguna", () => {
+    const anidado = "<".repeat(2000) + "b>".repeat(2000) + "Rampa";
+    const inicio = performance.now();
+    const limpio = limpiarTexto(anidado);
+    expect(performance.now() - inicio).toBeLessThan(1000);
+    expect(limpio).not.toMatch(/<\/?[a-zA-Z][^<>]*>/);
+    expect(limpio).toContain("Rampa");
+  });
+
+  it("un comentario sin cerrar se come el resto del texto, como en el navegador", () => {
+    expect(limpiarTexto("Rampa <!-- <script>alert(1)</script>")).toBe("Rampa ");
+  });
+
+  it("sigue siendo idempotente con entradas maliciosas", () => {
+    const entrada = "<".repeat(50) + "b>".repeat(50) + "x < 2";
+    const una = limpiarTexto(entrada);
+    expect(limpiarTexto(una)).toBe(una);
+  });
+});
+
 describe("sanitizarValor", () => {
   afterEach(() => {
     // Por si una prueba fallara a la mitad, que no contamine a las demás
