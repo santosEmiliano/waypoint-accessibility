@@ -6,7 +6,7 @@
 -- archivo o para crear la BD sin Node.
 --
 -- La forma normal de crear la BD es con las migraciones (ver database/README.md):
---   cd backend && npm run db:deploy && npm run db:seed
+--   cd backend && npm install && npm run db:deploy && npm run db:generate && npm run db:seed
 -- Si se cambia schema.prisma o se agrega una migración, hay que actualizar este archivo.
 --
 -- Notas:
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS `categorias` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------
--- estados: los 4 pasos de un reporte, en orden (Reportado → En revisión → En proceso → Resuelto)
+-- estados: los 4 pasos de un reporte, en orden (Reportado → En análisis → En atención → Resuelto)
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS `estados` (
   `id_estado` TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,

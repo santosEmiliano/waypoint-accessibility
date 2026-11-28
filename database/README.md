@@ -26,7 +26,7 @@ El esquema "oficial" son las migraciones de `backend/prisma/migrations/` (`esque
 | `estados` | Los 4 pasos de un reporte, con su orden: Reportado (1) → En análisis (2) → En atención (3) → Resuelto (4) | `reportes` (estado actual) e `historial` (estado anterior y nuevo) |
 | `reportes` | Cada barrera reportada: texto, ubicación, coordenadas opcionales, estado, operador asignado y si se canceló | `usuarios` (dos veces: creador y operador), `categorias`, `estados` |
 | `evidencias` | Las fotos: las del reporte (`reporte`) y las de la atención (`atencion`) | `reportes`, `usuarios` |
-| `historial` | Cada movimiento de un reporte: creación, asignación, cambio de estado, acción correctiva, cancelación | `reportes`, `usuarios`, `estados` |
+| `historial` | Cada movimiento de un reporte: creación, edición, asignación, cambio de estado, acción correctiva, cancelación | `reportes`, `usuarios`, `estados` |
 
 Reglas del modelo:
 
@@ -36,7 +36,7 @@ Reglas del modelo:
 
 ## Crear la BD desde cero
 
-Con [Docker Desktop](https://www.docker.com/products/docker-desktop/) y Node 22. Todo desde la raíz del repo:
+Con [Docker Desktop](https://www.docker.com/products/docker-desktop/) y Node 22.12 o superior. Todo desde la raíz del repo:
 
 1. Copiar `.env.example` a `.env` y poner las contraseñas (las reales se pasan por privado).
 2. Levantar MySQL y Redis:
@@ -65,7 +65,11 @@ npm run db:status        # "Database schema is up to date!"
 npm test                 # las pruebas de integración usan la BD real
 ```
 
-O directo en MySQL (`docker compose exec mysql mysql -u<usuario> -p waypoint`):
+O directo en MySQL, con el usuario y la contraseña que ya tiene el contenedor:
+
+```bash
+docker compose exec mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" waypoint'
+```
 
 ```sql
 SELECT COUNT(*) FROM estados;     -- 4
@@ -79,8 +83,16 @@ SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS
 Para revisar el modelo en Workbench o en otra máquina sin el backend:
 
 ```bash
-docker compose exec -T mysql mysql -uroot -p < database/waypoint.sql
+# Git Bash, Mac o Linux
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < database/waypoint.sql
 ```
+
+```powershell
+# PowerShell (no tiene el operador <)
+Get-Content database/waypoint.sql -Raw | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+```
+
+La contraseña la toma del contenedor: no se escribe en la terminal.
 
 Crea las tablas vacías: sin los datos de la semilla y sin la tabla `_prisma_migrations`. Si después se quiere usar con el backend, es mejor borrar esa BD y crearla con los pasos de arriba, para que Prisma sepa qué migraciones ya están aplicadas.
 
@@ -90,7 +102,9 @@ La BD del droplet de DigitalOcean se levanta con `docker-compose.prod.yml` y se 
 
 ## Si cambia el esquema
 
-1. Cambiar `backend/prisma/schema.prisma` y correr `npm run db:migrate` (crea la migración nueva). Un `CHECK` se agrega a mano en el `migration.sql`, porque Prisma no los genera.
+1. Cambiar `backend/prisma/schema.prisma` y crear la migración nueva desde `backend/`:
+   - Sin `CHECK`: `npm run db:migrate -- --name <nombre>` (la crea y la aplica).
+   - Con un `CHECK` nuevo: Prisma no los genera, así que primero se crea sin aplicarla con `npm run db:migrate -- --create-only --name <nombre>`, se agrega el `CHECK` al final de su `migration.sql` y luego se aplica con `npm run db:migrate`. Si se edita una migración ya aplicada, Prisma detecta el cambio y pide borrar la BD.
 2. Actualizar `waypoint.sql` para que siga igual a las migraciones.
 3. Si cambian tablas, columnas o relaciones, actualizar `waypoint.mwb` en Workbench y volver a exportar `modelo_er.png`.
 4. Si cambia una restricción, actualizar `docs/restricciones-bd.md`.
