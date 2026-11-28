@@ -4,6 +4,9 @@ import { sanitizar } from './middlewares/sanitizacion';
 
 const app = express();
 
+// Express manda "X-Powered-By: Express" en cada respuesta; Se quito para que no se sepa en que esta hecho el servidor. (Esto lo hago más que nada para practicar seguridad)
+app.disable('x-powered-by');
+
 // body-parser agrega `type` a sus errores, por ejemplo entity.parse.failed o entity.too.large
 type ErrorDeExpress = Error & { type?: string };
 
