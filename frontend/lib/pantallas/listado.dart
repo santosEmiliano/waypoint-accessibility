@@ -259,7 +259,7 @@ class _EstadoPantallaListado extends State<PantallaListado> {
     _cargar(desdeCero: true);
   }
 
-  Future<void> _elegirCategoria() async {
+  Future<void> _elegirFiltros() async {
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       _categorias ??= [...await widget.sesion.repositorio.listarCategorias()]
@@ -268,28 +268,38 @@ class _EstadoPantallaListado extends State<PantallaListado> {
       _avisar(ErrorWaypoint.mensajeDe(error));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || _estados == null) return;
 
-    // Se devuelve una lista para distinguir "Todas" (lista vacía) de cerrar
-    // la hoja sin elegir (null).
-    final eleccion = await showModalBottomSheet<List<Categoria>>(
+    // null si se cerró la hoja sin aplicar.
+    final eleccion = await showModalBottomSheet<_Filtros>(
       context: context,
+      // Sobre el dock, para que no se pueda cambiar de sección con la hoja abierta.
+      useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) =>
-          _HojaCategorias(categorias: _categorias!, actual: _categoria),
+      builder: (_) => _HojaFiltros(
+        estados: _estados!,
+        categorias: _categorias!,
+        actual: (idEstado: _idEstado, categoria: _categoria),
+      ),
     );
     if (eleccion == null) return;
-    final nueva = eleccion.isEmpty ? null : eleccion.first;
-    if (nueva?.id == _categoria?.id) return;
-    _categoria = nueva;
+    if (eleccion.idEstado == _idEstado &&
+        eleccion.categoria?.id == _categoria?.id) {
+      return;
+    }
+    _idEstado = eleccion.idEstado;
+    _categoria = eleccion.categoria;
     _cargar(desdeCero: true);
   }
 
   void _abrirReporte(Reporte reporte) {
-    // TODO(#32): pasarle el reporte cuando el detalle exista.
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const PantallaDetalle()));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            PantallaDetalle(sesion: widget.sesion, idReporte: reporte.id),
+      ),
+    );
   }
 
   // Arma los renglones del río en el orden en que se ven.
@@ -392,7 +402,8 @@ class _EstadoPantallaListado extends State<PantallaListado> {
   Widget _encabezado(BuildContext context, bool esOperador) {
     final c = context.colores;
     final texto = Theme.of(context).textTheme;
-    final conCategoria = _categoria != null;
+    final activos = (_idEstado != null ? 1 : 0) + (_categoria != null ? 1 : 0);
+    final conFiltros = activos > 0;
     final estadoFiltrado = _idEstado == null
         ? null
         : _estados?.where((e) => e.id == _idEstado).firstOrNull;
@@ -431,26 +442,30 @@ class _EstadoPantallaListado extends State<PantallaListado> {
             const SizedBox(width: 10),
             Semantics(
               button: true,
-              selected: conCategoria,
-              label: 'Filtrar por categoría',
+              label: 'Filtrar reportes',
+              value: switch (activos) {
+                0 => null,
+                1 => '1 filtro activo',
+                _ => '$activos filtros activos',
+              },
               excludeSemantics: true,
               child: Material(
-                color: conCategoria ? c.tinta : c.placa,
+                color: conFiltros ? c.tinta : c.placa,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(
-                    color: conCategoria ? c.tinta : c.linea,
+                    color: conFiltros ? c.tinta : c.linea,
                     width: 2,
                   ),
                 ),
                 child: InkWell(
-                  onTap: _elegirCategoria,
+                  onTap: _elegirFiltros,
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox.square(
                     dimension: 56,
                     child: Icon(
                       Icons.filter_list,
-                      color: conCategoria ? c.suelo : c.tinta,
+                      color: conFiltros ? c.suelo : c.tinta,
                     ),
                   ),
                 ),
@@ -773,49 +788,188 @@ class _SinReportes extends StatelessWidget {
   }
 }
 
-// Hoja de abajo para elegir una categoría. Devuelve [] para "Todas".
-class _HojaCategorias extends StatelessWidget {
-  const _HojaCategorias({required this.categorias, required this.actual});
+// Los filtros que se eligen en la hoja (null es "todas").
+typedef _Filtros = ({int? idEstado, Categoria? categoria});
 
+// Hoja de abajo para elegir la parada y la categoría. Se aplica con el botón,
+// así se pueden cambiar las dos de una vez.
+class _HojaFiltros extends StatefulWidget {
+  const _HojaFiltros({
+    required this.estados,
+    required this.categorias,
+    required this.actual,
+  });
+
+  final List<Estado> estados;
   final List<Categoria> categorias;
-  final Categoria? actual;
+  final _Filtros actual;
+
+  @override
+  State<_HojaFiltros> createState() => _EstadoHojaFiltros();
+}
+
+class _EstadoHojaFiltros extends State<_HojaFiltros> {
+  late int? _idEstado = widget.actual.idEstado;
+  late Categoria? _categoria = widget.actual.categoria;
+
+  bool get _hayFiltros => _idEstado != null || _categoria != null;
+
+  void _aplicar() {
+    Navigator.of(context)
+        .pop<_Filtros>((idEstado: _idEstado, categoria: _categoria));
+  }
 
   @override
   Widget build(BuildContext context) {
     final texto = Theme.of(context).textTheme;
 
-    Widget opcion(String nombre, bool elegida, List<Categoria> resultado) {
-      return Semantics(
-        selected: elegida,
-        child: ListTile(
-          title: Text(nombre, style: texto.titleMedium),
-          trailing: elegida ? const Icon(Icons.check) : null,
-          minTileHeight: 52,
-          onTap: () => Navigator.of(context).pop(resultado),
-        ),
+    Widget grupo(String titulo, List<Widget> opciones) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(titulo, style: texto.titleMedium),
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: opciones),
+          const SizedBox(height: 22),
+        ],
       );
     }
 
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
         ),
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: Semantics(
                 header: true,
-                child: Text('Filtrar por categoría', style: texto.titleLarge),
+                child: Text('Filtrar reportes', style: texto.titleLarge),
               ),
             ),
-            opcion('Todas', actual == null, const []),
-            for (final c in categorias)
-              opcion(c.nombre, actual?.id == c.id, [c]),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  grupo('Parada', [
+                    _Opcion(
+                      nombre: 'Todas',
+                      elegida: _idEstado == null,
+                      alElegir: () => setState(() => _idEstado = null),
+                    ),
+                    for (final e in widget.estados)
+                      _Opcion(
+                        nombre: e.nombre,
+                        elegida: _idEstado == e.id,
+                        alElegir: () => setState(() => _idEstado = e.id),
+                      ),
+                  ]),
+                  grupo('Categoría', [
+                    _Opcion(
+                      nombre: 'Todas',
+                      elegida: _categoria == null,
+                      alElegir: () => setState(() => _categoria = null),
+                    ),
+                    for (final c in widget.categorias)
+                      _Opcion(
+                        nombre: c.nombre,
+                        elegida: _categoria?.id == c.id,
+                        alElegir: () => setState(() => _categoria = c),
+                      ),
+                  ]),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _hayFiltros
+                          ? () => setState(() {
+                              _idEstado = null;
+                              _categoria = null;
+                            })
+                          : null,
+                      child: const Text('Quitar todos'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _aplicar,
+                      child: const Text('Aplicar'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// Una opción de la hoja de filtros. La elegida va rellena con palomita.
+class _Opcion extends StatelessWidget {
+  const _Opcion({
+    required this.nombre,
+    required this.elegida,
+    required this.alElegir,
+  });
+
+  final String nombre;
+  final bool elegida;
+  final VoidCallback alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colores;
+    final texto = Theme.of(context).textTheme;
+    return Semantics(
+      selected: elegida,
+      button: true,
+      excludeSemantics: true,
+      label: nombre,
+      child: Material(
+        color: elegida ? c.tinta : c.placa,
+        shape: StadiumBorder(
+          side: BorderSide(color: elegida ? c.tinta : c.linea, width: 2),
+        ),
+        child: InkWell(
+          onTap: alElegir,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (elegida) ...[
+                    Icon(Icons.check, size: 18, color: c.suelo),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    nombre,
+                    style: texto.labelMedium!.copyWith(
+                      color: elegida ? c.suelo : c.tinta,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
