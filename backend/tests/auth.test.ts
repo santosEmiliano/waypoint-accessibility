@@ -112,6 +112,18 @@ describe("autenticar", () => {
     expect(res.status).toBe(401);
   });
 
+  it("rechaza un token con el id de sesión de un usuario y el id de otro usuario", async () => {
+    // Ana inicia sesión y alguien que conoce el secreto firma un token con la sesión de Ana
+    // pero con el id del operador: la sesión no es suya, así que no entra
+    const tokenAna = await emitirToken(almacen, usuarioNormal.idUsuario);
+    const { idSesion } = leerToken(tokenAna)!;
+    const falso = jwt.sign({}, SECRETO, { algorithm: "HS256", subject: String(operador.idUsuario), jwtid: idSesion, expiresIn: "1h" });
+
+    const res = await request(crearApp()).get("/operador").set("Authorization", `Bearer ${falso}`);
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+
   it("rechaza un token válido cuya sesión no existe", async () => {
     const token = jwt.sign({}, SECRETO, { algorithm: "HS256", subject: "1", jwtid: "sin-sesion", expiresIn: "1h" });
     const res = await request(crearApp()).get("/protegida").set("Authorization", `Bearer ${token}`);
