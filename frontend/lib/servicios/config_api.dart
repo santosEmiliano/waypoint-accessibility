@@ -10,4 +10,11 @@ class ConfigApi {
   static Uri ruta(String camino, [Map<String, String>? filtros]) {
     return Uri.parse('$urlBase$camino').replace(queryParameters: filtros);
   }
+
+  /// Dirección completa de un archivo que sirve la API, como las fotos, que
+  /// vienen como `/uploads/foto.jpg`.
+  static String archivo(String ruta) {
+    if (ruta.startsWith('http')) return ruta;
+    return '$urlBase${ruta.startsWith('/') ? '' : '/'}$ruta';
+  }
 }
