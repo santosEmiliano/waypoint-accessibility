@@ -91,9 +91,12 @@ class _EstadoPantallaPrincipal extends State<PantallaPrincipal> {
   }
 
   void _abrirReporte(Reporte reporte) {
-    // TODO(#32): pasarle el reporte cuando el detalle exista.
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const PantallaDetalle()));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            PantallaDetalle(sesion: widget.sesion, idReporte: reporte.id),
+      ),
+    );
   }
 
   @override
