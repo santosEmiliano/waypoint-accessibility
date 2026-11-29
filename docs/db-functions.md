@@ -91,7 +91,7 @@ Archivo: `backend/src/db/reportes.ts`.
 
 De las personas solo se devuelve el id y el nombre, nunca el correo. La API cambia los nombres a `snake_case` al responder (ver `docs/api.md`).
 
-**Transacciones.** Las funciones que cambian un reporte (`crearReporte`, `cancelarReporte`, `asignarReporte` y `cambiarEstadoReporte`) escriben el historial **en la misma transacción**: o se guardan el cambio y su historial, o no se guarda nada.
+**Transacciones.** Las funciones que cambian un reporte (`crearReporte`, `editarReporte`, `cancelarReporte`, `asignarReporte`, `cambiarEstadoReporte` y `registrarAccionCorrectiva`) escriben el historial **en la misma transacción**: o se guardan el cambio y su historial, o no se guarda nada.
 
 ### `crearReporte({ idUsuario, titulo, descripcion, idCategoria, ubicacion, latitud?, longitud? })`
 
@@ -123,6 +123,21 @@ Todos los filtros son opcionales y **se combinan** (se cumplen todos a la vez).
 - Sin `idUsuario` (el operador) busca entre todos.
 - **Retorna:** `Reporte`, o `null`.
 
+### `editarReporte({ idReporte, idUsuario, titulo, descripcion, idCategoria, ubicacion, latitud?, longitud? })`
+
+Para `PUT /reportes/:id` (#30). Se manda el reporte completo, como al crearlo: lo que no venga se reemplaza (sin coordenadas, quedan en `null`). Escribe el historial `edicion`.
+
+Solo el dueño, solo en Reportado y si no está cancelado. Las condiciones van en el `WHERE` del `UPDATE`, así que si un operador lo pasa a En análisis mientras el usuario edita, la edición no se aplica.
+
+| `resultado` | Cuándo | La API responde |
+|---|---|---|
+| `"ok"` (con `reporte`) | Se editó | `200` |
+| `"no_encontrado"` | No existe, o es de otro usuario | `404 NO_ENCONTRADO` |
+| `"no_editable"` | Es suyo, pero ya no está en Reportado o está cancelado | `422 REPORTE_NO_EDITABLE` |
+
+- **Lanza:** `Error` si viene solo la latitud o solo la longitud, y el error de la BD si la categoría no existe (llave foránea). En los dos casos no cambia nada.
+- Que quien llama no sea operador (`403`) lo revisa la API antes, con su rol.
+
 ### `cancelarReporte({ idReporte, idUsuario, razon? })`
 
 Solo el dueño, solo en Reportado y solo si no estaba cancelado. No se borra: queda `canceladoReporte = true`, con la razón si se mandó, y se escribe el historial `cancelacion`. Las tres condiciones van en el `WHERE` del `UPDATE`, así que si un operador lo mueve de estado justo antes, no se cancela.
@@ -151,6 +166,21 @@ Cambia el estado y escribe el historial `cambio_estado` (con el estado anterior,
 - **No valida** que la transición sea la siguiente (`ordenEstado + 1`), que quien llama sea el operador asignado, ni que exista la foto de atención para Resuelto: eso lo valida la API antes de llamarla (`docs/api.md`).
 - **Si el historial no se puede escribir, lanza el error y el estado queda como estaba.**
 
+### `registrarAccionCorrectiva({ idReporte, idOperador, descripcion })`
+
+Para `POST /reportes/:id/acciones` (#38). El operador asignado registra lo que se hizo ("se colocó una rampa temporal"). No cambia el estado: se guarda en el historial como `accion_correctiva`, con la descripción recortada.
+
+Solo el operador asignado, mientras el reporte está en En análisis o En atención y no está cancelado. La revisión y la inserción van en la misma transacción: primero se bloquea la fila con un `UPDATE` que lleva las condiciones en el `WHERE`, así que un cambio de estado o una cancelación al mismo tiempo no deja una acción en un reporte que ya no la admite.
+
+| `resultado` | Cuándo | La API responde |
+|---|---|---|
+| `"ok"` (con `historial`, una `FilaHistorial`) | Se registró | `201` con `{ historial }` |
+| `"no_encontrado"` | No existe | `404 NO_ENCONTRADO` |
+| `"sin_permiso"` | Existe, pero no es el operador asignado (o no tiene operador) | `403 SIN_PERMISO` |
+| `"no_editable"` | Es suyo, pero no está en En análisis ni en En atención, o está cancelado | `422 REPORTE_NO_EDITABLE` |
+
+- **Lanza:** `Error` si la descripción viene vacía o con solo espacios, sin tocar la BD. El límite de 2000 caracteres lo revisa la validación (`esquemas.accionCorrectiva`).
+
 ## Historial
 
 Archivo: `backend/src/db/historial.ts`. Es de solo inserción: no hay funciones para editar ni borrar filas.
@@ -168,7 +198,7 @@ await prisma.$transaction(async (tx) => {
 
 `tipo` es uno de: `creacion`, `edicion`, `asignacion`, `cambio_estado`, `accion_correctiva`, `cancelacion`. Qué campos lleva cada tipo está en `docs/api.md`.
 
-Las funciones de reportes ya la usan; hay que llamarla directamente solo para lo que todavía no tiene función propia: `edicion` (`PUT /reportes/:id`, #30) y `accion_correctiva` (`POST /reportes/:id/acciones`, #38).
+Todas las funciones de reportes ya la usan, incluidas `editarReporte` (`edicion`) y `registrarAccionCorrectiva` (`accion_correctiva`): la API no necesita llamarla. Queda exportada por si aparece un movimiento nuevo.
 
 ### `consultarHistorial(idReporte, { idUsuario? })`
 
@@ -247,6 +277,7 @@ if (estadoNuevo.ordenEstado === ORDEN_ESTADO_FINAL) {
 ## Pruebas
 
 - `backend/tests/reportes.test.ts` y `backend/tests/evidencias.test.ts`: lógica de las funciones con Prisma simulado (no necesitan la BD).
+- `backend/tests/edicion-acciones.integracion.test.ts`: contra la **BD real**: editar y registrar acciones en cada estado, con otro usuario u operador, cancelado, sin coordenadas o con una categoría que no existe, y que nada se guarde a medias.
 - `backend/tests/historial.integracion.test.ts`: contra la **BD real**, incluida la prueba de que si falla el historial el estado no cambia, y la de `consultarHistorial` (orden, responsable y quién puede verlo).
 - `backend/tests/evidencias.integracion.test.ts`: contra la **BD real**: ruta repetida, reporte que no existe, conteo por tipo, orden y quién puede ver las fotos.
 
