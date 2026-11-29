@@ -18,6 +18,8 @@ class CampoWaypoint extends StatefulWidget {
     this.habilitado = true,
     this.accion = TextInputAction.next,
     this.alEnviar,
+    this.lineas =
+        1, // Más de 1 para textos largos, el campo crece solito al escribir
   });
 
   final String etiqueta;
@@ -41,6 +43,9 @@ class CampoWaypoint extends StatefulWidget {
   final bool habilitado;
   final TextInputAction accion;
   final VoidCallback? alEnviar;
+
+  /// Cuántas líneas se ven al principio.
+  final int lineas;
 
   @override
   State<CampoWaypoint> createState() => _EstadoCampo();
@@ -75,9 +80,15 @@ class _EstadoCampo extends State<CampoWaypoint> {
           child: TextFormField(
             controller: widget.controlador,
             enabled: widget.habilitado,
-            keyboardType: widget.teclado,
+            keyboardType:
+                widget.teclado ??
+                (widget.lineas > 1 ? TextInputType.multiline : null),
             textCapitalization: widget.mayusculas,
-            textInputAction: widget.accion,
+            textInputAction: widget.lineas > 1
+                ? TextInputAction.newline
+                : widget.accion,
+            minLines: widget.lineas,
+            maxLines: widget.lineas > 1 ? null : 1,
             obscureText: widget.esContrasena && _oculta,
             autocorrect: !widget.esContrasena,
             enableSuggestions: !widget.esContrasena,
