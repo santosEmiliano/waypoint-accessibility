@@ -13,12 +13,12 @@ Todo vive en `backend/src/middlewares/`, en TypeScript:
 ## El orden de una petición
 
 ```
-express.json()  →  sanitizar  →  autenticar  →  validar(esquema)  →  controlador
-   lee el JSON      limpia el     revisa el       revisa los campos
-                    cuerpo        token           de la ruta
+express.json()  →  sanitizar  →  autenticar  →  requerirRol  →  validar(esquema)  →  controlador
+   lee el JSON      limpia el     revisa el      revisa el       revisa los campos
+                    cuerpo        token          permiso         de la ruta
 ```
 
-`sanitizar` es global (está en `app.ts`). `validar` se pone en cada ruta, con su esquema.
+`sanitizar` es global (está en `app.ts`). `requerirRol` solo va en las rutas del operador (ver `docs/autenticacion.md`). `validar` se pone en cada ruta, con su esquema.
 
 ## Validación (`validar`)
 
@@ -31,9 +31,11 @@ router.post("/reportes", autenticar, validar(esquemas.crearReporte), (req, res) 
 });
 
 router.get("/reportes/:id", autenticar, validar(esquemas.idReporte), (req, res) => {
-  const { id } = req.validado.params; // un número, no el texto "7"
+  const { id } = req.validado!.params; // un número, no el texto "7"
 });
 ```
+
+Los imports van sin extensión (con `.ts` falla `npm run typecheck`). El `!` le dice a TypeScript que `req.validado` ya existe, porque `validar` corrió antes.
 
 Qué hace:
 
@@ -83,12 +85,12 @@ Qué hace:
 | `correo({ max })` | Un correo con formato `algo@dominio.ext` | En minúsculas y sin espacios |
 | `contrasenaNueva()` | Las reglas de `auth/contrasenas.ts` | La contraseña tal cual, sin limpiar ni recortar |
 | `contrasenaGuardada()` | Cualquier texto no vacío | La contraseña tal cual |
-| `opcional(regla)` | Si no viene (o viene vacío o con solo espacios), el campo se omite | |
+| `opcional(regla)` | Si no viene o viene vacío (`""` o `null`), el campo se omite. Con `texto`, un valor con solo espacios también cuenta como vacío; en las demás reglas da `Formato inválido` (por ejemplo `?desde=%20`) | |
 | `nulable(regla)` | Igual, pero el campo queda en `null` (para columnas que aceptan NULL) | |
 
 Detalles:
 
-- Los largos se cuentan **como MySQL**: un emoji cuenta como 1 carácter (en JavaScript `"😡".length` es 2).
+- Los largos se cuentan **como MySQL**: un emoji cuenta como 1 carácter (en JavaScript `"😡".length` es 2). La excepción es la contraseña, que no se guarda tal cual: su mínimo de 8 se cuenta con `.length` y su máximo en bytes (72), que es lo que le importa a bcrypt.
 - Las reglas entre varios campos (latitud y longitud juntas, contraseña actual y nueva juntas) van en `cruzadas` y solo corren si cada campo por separado está bien.
 - La validación revisa el **formato**. Que la categoría exista o que el cambio de estado sea el siguiente lo revisa la API después (con la BD).
 

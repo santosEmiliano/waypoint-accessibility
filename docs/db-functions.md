@@ -2,7 +2,7 @@
 
 Funciones que el backend usa para hablar con la BD. Viven en `backend/src/db/` y usan el cliente de Prisma de `backend/src/db/prisma.ts`. Los controladores de la API no deben usar Prisma directamente: llaman a estas funciones.
 
-Todas son `async` y los nombres de campos van en camelCase, como en `schema.prisma`.
+Las que consultan la BD son `async`; las auxiliares (`normalizarCorreo`, `escaparLike` y `armarFiltros`) no. Los nombres de campos van en camelCase, como en `schema.prisma`.
 
 ## Usuarios
 
@@ -54,7 +54,7 @@ Para `PUT /auth/usuario`. Cambia el nombre, la contraseña o ambos. No toca el c
 
 ### Correo único
 
-El correo es único en la BD (índice `correo_usuario_UNIQUE`), así que dos cuentas no pueden compartirlo aunque dos peticiones lleguen al mismo tiempo. Además se normaliza a minúsculas antes de guardar.
+El correo es único en la BD (índice `correo_usuario_UNIQUE`), así que dos cuentas no pueden compartirlo aunque dos peticiones lleguen al mismo tiempo. Además se normaliza antes de guardar y de buscar con `normalizarCorreo(correo)`, que le quita los espacios de los extremos y lo pasa a minúsculas.
 
 ## Categorías y estados
 
@@ -156,7 +156,7 @@ Solo el dueño, solo en Reportado y solo si no estaba cancelado. No se borra: qu
 
 El operador toma el reporte, y solo si nadie lo tenía, no está cancelado y no está Resuelto. Escribe el historial `asignacion`.
 
-- **Retorna:** `{ actualizadas, reporte }`. `actualizadas` es `1` si lo tomó y `0` si no pudo (reporte con `reporte: null`).
+- **Retorna:** `{ actualizadas, reporte }`. `actualizadas` es `1` si lo tomó y `0` si no pudo (con `reporte: null`).
 - Si es `0`, la API consulta con `obtenerReporte` para saber el motivo: otro operador (`409 REPORTE_YA_ASIGNADO`), cancelado o Resuelto (`422`), o el mismo operador que ya lo tenía (`200` sin cambios).
 - Funciona aunque dos operadores lo intenten a la vez: la BD ejecuta el `UPDATE` de forma atómica y solo uno afecta la fila.
 
@@ -166,7 +166,8 @@ Cambia el estado y escribe el historial `cambio_estado` (con el estado anterior,
 
 - `idUsuario` es quien hace el cambio, para el historial.
 - La condición `id_estado = idEstadoActual` va en el `WHERE`: si alguien ya lo había movido, no se pisa su cambio.
-- **Retorna:** `{ actualizadas, reporte }`. `actualizadas` es `0` si el estado ya no era `idEstadoActual` (la API responde `409 ESTADO_DESACTUALIZADO`).
+- **Retorna:** `{ actualizadas, reporte }`. `actualizadas` es `0` si el reporte no existe, está cancelado o su estado ya no era `idEstadoActual`. La API revisa antes que exista y que no esté cancelado, así que un `0` en ese punto significa que otro lo movió (`409 ESTADO_DESACTUALIZADO`).
+- `idEstadoNuevo` debe ser distinto de `idEstadoActual`: si son iguales, la BD rechaza el historial (`chk_historial_estados`) y la función lanza el error. La API ya lo evita al exigir que el nuevo sea el siguiente.
 - **No valida** que la transición sea la siguiente (`ordenEstado + 1`), que quien llama sea el operador asignado, ni que exista la foto de atención para Resuelto: eso lo valida la API antes de llamarla (`docs/api.md`).
 - **Si el historial no se puede escribir, lanza el error y el estado queda como estaba.**
 
@@ -197,8 +198,9 @@ Para `GET /reportes/:id/historial` (#46). Revisa que quien consulta pueda ver el
 - Sin `idUsuario` (el operador) busca entre todos.
 - **Retorna:** `FilaHistorial[]` (lo mismo que `listarHistorial`), o `null`.
 
-```js
-const historial = await consultarHistorial(id, { idUsuario: esOperador ? undefined : req.usuario.idUsuario });
+```ts
+// req.usuario lo deja autenticar; el ! le dice a TypeScript que ya existe
+const historial = await consultarHistorial(id, { idUsuario: esOperador ? undefined : req.usuario!.idUsuario });
 if (!historial) return responder404();
 ```
 
@@ -254,7 +256,8 @@ Para `GET /reportes/:id/evidencias` (#45).
 - **Retorna:** `{ reporte, atencion }`, cuántas fotos de cada tipo tiene. Siempre trae los dos (`0` si no hay).
 - Es para la regla del sistema: para pasar a Resuelto hace falta al menos una foto de tipo `atencion`. La API la usa antes de llamar a `cambiarEstadoReporte`:
 
-```js
+```ts
+// ORDEN_ESTADO_FINAL (4) se exporta de backend/src/db/reportes.ts
 if (estadoNuevo.ordenEstado === ORDEN_ESTADO_FINAL) {
   const { atencion } = await contarEvidenciasPorTipo(id);
   if (atencion === 0) return responder422("FALTA_EVIDENCIA_ATENCION");
