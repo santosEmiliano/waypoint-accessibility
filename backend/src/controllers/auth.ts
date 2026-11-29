@@ -3,8 +3,9 @@
 //Importaciones 
 import type { Request, Response } from "express";
 import { HASH_FALSO, hashearContrasena, verificarContrasena } from "../auth/contrasenas";
+import { extraerToken } from "../auth/middleware";
 import { crearAlmacenRedis } from "../auth/sesiones";
-import { emitirToken } from "../auth/token";
+import { cerrarSesion, emitirToken } from "../auth/token";
 import {
   buscarUsuarioPorCorreo,
   CorreoDuplicadoError,
@@ -65,4 +66,16 @@ export async function iniciarSesion(req: Request, res: Response) {
   const token = await emitirToken(await almacenSesiones(), usuario.idUsuario);
   //Aqui se pasa a snake_case para el frontend
   res.json({ token, usuario: usuarioRespuesta(usuario) });
+}
+
+// GET /auth/usuario. La función`autenticar` ya dejó en req.usuario el usuario
+export function obtenerUsuario(req: Request, res: Response) {
+  res.json({ usuario: usuarioRespuesta(req.usuario!) });
+}
+
+// POST /auth/logout. Va sin la función `autenticar` ya que responde un 204 token falte o ya no sirva
+export async function cerrarSesionActual(req: Request, res: Response) {
+  const token = extraerToken(req);
+  if (token) await cerrarSesion(await almacenSesiones(), token);
+  res.status(204).end();
 }

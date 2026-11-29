@@ -3,15 +3,18 @@ import request from "supertest";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { HASH_FALSO, hashearContrasena, verificarContrasena } from "../src/auth/contrasenas";
 import { crearAlmacenMemoria } from "../src/auth/sesiones";
-import { leerToken } from "../src/auth/token";
+import { emitirToken, leerToken } from "../src/auth/token";
 import { CorreoDuplicadoError, type UsuarioConHash, type UsuarioPublico } from "../src/db/usuarios";
 
-const bd = vi.hoisted(() => ({ crearUsuario: vi.fn(), buscarUsuarioPorCorreo: vi.fn() }));
+const bd = vi.hoisted(() => ({ crearUsuario: vi.fn(), buscarUsuarioPorCorreo: vi.fn(),
+  buscarUsuarioPorId: vi.fn(),
+}));
 
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
   crearUsuario: bd.crearUsuario,
   buscarUsuarioPorCorreo: bd.buscarUsuarioPorCorreo,
+  buscarUsuarioPorId: bd.buscarUsuarioPorId,
 }));
 // La comparación real, pero espiada para ver contra qué hash se compara
 vi.mock("../src/auth/contrasenas", async (importOriginal) => {
@@ -50,6 +53,7 @@ beforeEach(() => {
   almacen = crearAlmacenMemoria();
   bd.crearUsuario.mockReset();
   bd.buscarUsuarioPorCorreo.mockReset();
+  bd.buscarUsuarioPorId.mockReset();
   vi.mocked(verificarContrasena).mockClear();
 });
 
@@ -204,5 +208,91 @@ describe("POST /auth/login", () => {
     expect(res.body.error.codigo).toBe("VALIDACION");
     expect(Object.keys(res.body.error.campos)).toEqual(["contrasena_usuario"]);
     expect(bd.buscarUsuarioPorCorreo).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /auth/usuario", () => {
+  it("responde 200 con el usuario de la sesión", async () => {
+    bd.buscarUsuarioPorId.mockResolvedValue(ana);
+    const token = await emitirToken(almacen, ana.idUsuario);
+
+    const res = await request(app).get("/auth/usuario").set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      usuario: {
+        id_usuario: 5,
+        nombre_usuario: "Ana López",
+        correo_usuario: "ana@ejemplo.com",
+        nombre_rol: "usuario",
+        creacion_usuario: "2026-11-19T18:30:00.000Z",
+      },
+    });
+    expect(bd.buscarUsuarioPorId).toHaveBeenCalledWith(5);
+  });
+
+  it("devuelve el rol que tiene ahora en la BD, no el de cuando inició sesión", async () => {
+    const token = await emitirToken(almacen, ana.idUsuario);
+    bd.buscarUsuarioPorId.mockResolvedValue({ ...ana, rol: { idRol: 2, nombreRol: "operador" } });
+
+    const res = await request(app).get("/auth/usuario").set("Authorization", `Bearer ${token}`);
+
+    expect(res.body.usuario.nombre_rol).toBe("operador");
+  });
+
+  it.each([
+    ["sin token", {}],
+    ["con un token inválido", { Authorization: "Bearer no-es-un-token" }],
+  ])("responde 401 NO_AUTENTICADO %s", async (_caso, encabezados) => {
+    const res = await request(app).get("/auth/usuario").set(encabezados);
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+});
+
+describe("POST /auth/logout", () => {
+  it("responde 204 sin cuerpo y cierra la sesión", async () => {
+    const token = await emitirToken(almacen, ana.idUsuario);
+
+    const res = await request(app).post("/auth/logout").set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe("");
+    expect(almacen.tamano()).toBe(0);
+  });
+
+  it("después del logout, el mismo token ya no sirve aunque no haya vencido", async () => {
+    bd.buscarUsuarioPorId.mockResolvedValue(ana);
+    const token = await emitirToken(almacen, ana.idUsuario);
+    const autorizacion = { Authorization: `Bearer ${token}` };
+
+    expect((await request(app).get("/auth/usuario").set(autorizacion)).status).toBe(200);
+    await request(app).post("/auth/logout").set(autorizacion);
+
+    const res = await request(app).get("/auth/usuario").set(autorizacion);
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+
+  it("solo cierra la sesión de ese token: otra sesión del mismo usuario sigue abierta", async () => {
+    const celular = await emitirToken(almacen, ana.idUsuario);
+    await emitirToken(almacen, ana.idUsuario);
+
+    await request(app).post("/auth/logout").set("Authorization", `Bearer ${celular}`);
+
+    expect(almacen.tamano()).toBe(1);
+  });
+
+  it.each([
+    ["sin token", {}],
+    ["con un token inválido", { Authorization: "Bearer no-es-un-token" }],
+  ])("responde 204 %s, sin tocar las sesiones", async (_caso, encabezados) => {
+    await emitirToken(almacen, ana.idUsuario);
+
+    const res = await request(app).post("/auth/logout").set(encabezados);
+
+    expect(res.status).toBe(204);
+    expect(almacen.tamano()).toBe(1);
   });
 });
