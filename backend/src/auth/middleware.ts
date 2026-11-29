@@ -42,9 +42,9 @@ export function crearAutenticar(dependencias: Dependencias): RequestHandler {
       const datos = token ? leerToken(token) : null;
       if (!token || !datos) return enviarError(res, 401, "NO_AUTENTICADO", NO_AUTENTICADO);
 
-      // El token puede ser válido pero su sesión ya estar cerrada (logout)
+      // El token puede ser válido pero su sesión ya estar cerrada (logout), o ser de otro usuario
       const almacen = await dependencias.almacen();
-      if (!(await almacen.existe(datos.idSesion))) {
+      if (!(await almacen.existe(datos.idSesion, datos.idUsuario))) {
         return enviarError(res, 401, "NO_AUTENTICADO", NO_AUTENTICADO);
       }
 

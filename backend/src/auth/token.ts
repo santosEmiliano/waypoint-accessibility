@@ -6,13 +6,26 @@ import jwt from "jsonwebtoken";
 import type { AlmacenSesiones } from "./sesiones";
 
 const POR_DEFECTO = "8h";
+// En el servidor se pide más: el valor de ejemplo de .env.example (19 caracteres) está en el repo,
+// y con él cualquiera podría firmar tokens válidos
+const MINIMO_PRODUCCION = 32;
 
 function leerSecreto(): string {
   const secreto = process.env.JWT_SECRET;
   if (!secreto || secreto.length < 16) {
     throw new Error("JWT_SECRET falta o es demasiado corto (mínimo 16 caracteres)");
   }
+  if (process.env.NODE_ENV === "production" && secreto.length < MINIMO_PRODUCCION) {
+    throw new Error(`En producción JWT_SECRET debe ser propio y de al menos ${MINIMO_PRODUCCION} caracteres`);
+  }
   return secreto;
+}
+
+// "8h", "30m", "2d"... Un número sin unidad ("28800") se toma como segundos: jsonwebtoken lo
+// tomaría como milisegundos si llega como texto, y el token duraría 28 s en vez de 8 h.
+function leerVigencia(): string | number {
+  const vigencia = (process.env.JWT_EXPIRES_IN || POR_DEFECTO).trim();
+  return /^\d+$/.test(vigencia) ? Number(vigencia) : vigencia;
 }
 
 export type DatosToken = { idUsuario: number; idSesion: string };
@@ -20,13 +33,12 @@ export type DatosToken = { idUsuario: number; idSesion: string };
 // Crea el token y registra su sesión. Devuelve el token que se manda a la app.
 export async function emitirToken(almacen: AlmacenSesiones, idUsuario: number): Promise<string> {
   const idSesion = randomUUID();
-  const vigencia = process.env.JWT_EXPIRES_IN || POR_DEFECTO;
   // HS256 fijo: nunca se acepta el algoritmo que declare el propio token
   const token = jwt.sign({}, leerSecreto(), {
     algorithm: "HS256",
     subject: String(idUsuario),
     jwtid: idSesion,
-    expiresIn: vigencia as jwt.SignOptions["expiresIn"],
+    expiresIn: leerVigencia() as jwt.SignOptions["expiresIn"],
   });
   const { exp, iat } = jwt.decode(token) as { exp: number; iat: number };
   await almacen.guardar(idSesion, idUsuario, exp - iat);
