@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../componentes/campo_waypoint.dart';
 import '../componentes/estados_carga.dart';
 import '../componentes/recorrido_vertical.dart';
 import '../modelos/estado.dart';
@@ -7,11 +8,14 @@ import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
 import '../modelos/reporte.dart';
 import '../servicios/config_api.dart';
+import '../servicios/error_api.dart';
 import '../servicios/sesion.dart';
 import '../tema/colores_waypoint.dart';
 import '../utilidades/fechas.dart';
 import '../utilidades/iconos_categoria.dart';
 import '../utilidades/recorrido.dart';
+import '../utilidades/validadores.dart';
+import 'formulario.dart';
 
 /// Página del detalle de un reporte, sus fotos, sus datos y el recorrido con el
 /// historial de sus estados. Para el usuario también es el seguimiento de su reporte.
@@ -72,6 +76,39 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
     }
   }
 
+  // El formulario se abre encima del dock, igual que al reportar.
+  Future<void> _editar(_Datos datos) async {
+    final editado = await Navigator.of(context, rootNavigator: true)
+        .push<Reporte>(
+          MaterialPageRoute(
+            builder: (_) => PantallaFormulario(
+              sesion: widget.sesion,
+              reporte: datos.reporte,
+              evidencias: datos.evidencias
+                  .where((e) => !e.esDeAtencion)
+                  .toList(),
+            ),
+          ),
+        );
+    if (editado != null && mounted) _recargar();
+  }
+
+  Future<void> _cancelar(Reporte reporte) async {
+    final cancelado = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _HojaCancelar(sesion: widget.sesion, reporte: reporte),
+    );
+    if (cancelado != true || !mounted) return;
+    widget.sesion.avisarCambio();
+    _recargar();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Se canceló el reporte')));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -101,6 +138,8 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
                 datos: datos,
                 idYo: widget.sesion.usuario?.id,
                 alRecargar: _recargar,
+                alEditar: () => _editar(datos),
+                alCancelar: () => _cancelar(datos.reporte),
               );
             },
           ),
@@ -147,11 +186,15 @@ class _Contenido extends StatefulWidget {
     required this.datos,
     required this.idYo,
     required this.alRecargar,
+    required this.alEditar,
+    required this.alCancelar,
   });
 
   final _Datos datos;
   final int? idYo;
   final Future<void> Function() alRecargar;
+  final VoidCallback alEditar;
+  final VoidCallback alCancelar;
 
   @override
   State<_Contenido> createState() => _EstadoContenido();
@@ -237,7 +280,12 @@ class _EstadoContenido extends State<_Contenido> {
                         20 + lado,
                         24 + medios.padding.bottom,
                       ),
-                      child: _Hoja(datos: widget.datos, idYo: widget.idYo),
+                      child: _Hoja(
+                        datos: widget.datos,
+                        idYo: widget.idYo,
+                        alEditar: widget.alEditar,
+                        alCancelar: widget.alCancelar,
+                      ),
                     ),
                   ),
                 ],
@@ -266,10 +314,17 @@ class _EstadoContenido extends State<_Contenido> {
 }
 
 class _Hoja extends StatelessWidget {
-  const _Hoja({required this.datos, required this.idYo});
+  const _Hoja({
+    required this.datos,
+    required this.idYo,
+    required this.alEditar,
+    required this.alCancelar,
+  });
 
   final _Datos datos;
   final int? idYo;
+  final VoidCallback alEditar;
+  final VoidCallback alCancelar;
 
   // El aviso de por qué ya no se puede editar. Solo lo ve quien lo reportó.
   String? get _avisoEdicion {
@@ -292,6 +347,8 @@ class _Hoja extends StatelessWidget {
     final r = datos.reporte;
     final aviso = _avisoEdicion;
     final esMio = r.usuario.id == idYo;
+    // Solo quien lo reportó, y solo mientras nadie lo ha empezado a revisar.
+    final editable = esMio && !r.cancelado && r.estado.orden == 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,7 +390,37 @@ class _Hoja extends StatelessWidget {
           const SizedBox(height: 18),
           _Dato(icono: Icons.lock_outline, texto: aviso),
         ],
-        // TODO(#33): editar y cancelar mientras siga en Reportado.
+        if (editable) ...[
+          const SizedBox(height: 22),
+          _Dato(
+            icono: Icons.edit_note,
+            texto: 'Puedes editarlo o cancelarlo mientras nadie lo empiece a revisar.',
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: alEditar,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Editar'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: alCancelar,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.aviso,
+                    side: BorderSide(color: c.aviso, width: 2),
+                  ),
+                  icon: const Icon(Icons.block),
+                  label: const Text('Cancelar'),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 28),
         Semantics(
           header: true,
@@ -570,4 +657,125 @@ class _PintorRayas extends CustomPainter {
   @override
   bool shouldRepaint(_PintorRayas anterior) =>
       anterior.fondo != fondo || anterior.raya != raya;
+}
+
+/// Pide la razón (opcional) y cancela el reporte. Regresa true si se canceló.
+class _HojaCancelar extends StatefulWidget {
+  const _HojaCancelar({required this.sesion, required this.reporte});
+
+  final Sesion sesion;
+  final Reporte reporte;
+
+  @override
+  State<_HojaCancelar> createState() => _EstadoHojaCancelar();
+}
+
+class _EstadoHojaCancelar extends State<_HojaCancelar> {
+  final _forma = GlobalKey<FormState>();
+  final _razon = TextEditingController();
+  bool _ocupado = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _razon.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmar() async {
+    if (!_forma.currentState!.validate()) return;
+    setState(() {
+      _ocupado = true;
+      _error = null;
+    });
+    try {
+      final razon = _razon.text.trim();
+      await widget.sesion.repositorio.cancelarReporte(
+        widget.reporte.id,
+        razon: razon.isEmpty ? null : razon,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on ErrorApi catch (e) {
+      if (mounted) {
+        setState(() {
+          _ocupado = false;
+          _error = e.mensaje;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colores;
+    final texto = Theme.of(context).textTheme;
+    // Sube con el teclado para que el campo no quede tapado.
+    final teclado = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + teclado),
+        child: Form(
+          key: _forma,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  '¿Cancelar este reporte?',
+                  style: texto.headlineMedium,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Ya no se va a atender y no se puede deshacer. Seguirá en tu '
+                'historial como cancelado.',
+                style: texto.bodyMedium!.copyWith(color: c.tinta2),
+              ),
+              const SizedBox(height: 20),
+              CampoWaypoint(
+                etiqueta: 'Razón (opcional)',
+                controlador: _razon,
+                pista: 'Por ejemplo: ya lo repararon',
+                mayusculas: TextCapitalization.sentences,
+                lineas: 3,
+                habilitado: !_ocupado,
+                validador: validarRazonCancelacion,
+              ),
+              if (_error case final mensaje?) ...[
+                const SizedBox(height: 12),
+                Text(mensaje, style: texto.bodySmall!.copyWith(color: c.aviso)),
+              ],
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _ocupado ? null : _confirmar,
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.aviso,
+                  foregroundColor: c.placa,
+                ),
+                child: _ocupado
+                    ? Semantics(
+                        label: 'Cancelando',
+                        child: const SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 3),
+                        ),
+                      )
+                    : const Text('Cancelar reporte'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _ocupado
+                    ? null
+                    : () => Navigator.of(context).pop(false),
+                child: const Text('Mantener reporte'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
