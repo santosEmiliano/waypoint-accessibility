@@ -2,10 +2,15 @@
 
 //Importaciones 
 import type { Request, Response } from "express";
-import { hashearContrasena } from "../auth/contrasenas";
+import { HASH_FALSO, hashearContrasena, verificarContrasena } from "../auth/contrasenas";
 import { crearAlmacenRedis } from "../auth/sesiones";
 import { emitirToken } from "../auth/token";
-import { CorreoDuplicadoError, crearUsuario, type UsuarioPublico } from "../db/usuarios";
+import {
+  buscarUsuarioPorCorreo,
+  CorreoDuplicadoError,
+  crearUsuario,
+  type UsuarioPublico,
+} from "../db/usuarios";
 import { enviarError } from "../errores";
 import { obtenerRedis } from "../redis";
 
@@ -22,7 +27,7 @@ export function usuarioRespuesta(usuario: UsuarioPublico) {
 
 const almacenSesiones = async () => crearAlmacenRedis(await obtenerRedis());
 
-// POST /auth/registro. El cuerpo ya viene validado (esquemas.registro)
+// POST /auth/registro. El cuerpo ya viene validado por esquemas.registro
 export async function registrar(req: Request, res: Response) {
   const { nombre_usuario, correo_usuario, contrasena_usuario } = req.body as Record<string, string>;
 
@@ -43,4 +48,21 @@ export async function registrar(req: Request, res: Response) {
   // Entra directo, sin pedir el login otra vez
   const token = await emitirToken(await almacenSesiones(), usuario.idUsuario);
   res.status(201).json({ token, usuario: usuarioRespuesta(usuario) });
+}
+
+// POST /auth/login. Correo inexistente y contraseña incorrecta responden igual segun el contrato de la API
+export async function iniciarSesion(req: Request, res: Response) {
+  const { correo_usuario, contrasena_usuario } = req.body as Record<string, string>;
+
+  // Trae el usuario con el hash de su contraseña, solo para compararla.
+  const usuario = await buscarUsuarioPorCorreo(correo_usuario);
+  // Sin cuenta se compara con HASH_FALSO, para que tarde lo mismo y no delate que correos existen esto es practica de seguridad
+  const correcta = await verificarContrasena(contrasena_usuario, usuario?.contrasenaUsuario ?? HASH_FALSO);
+  if (!usuario || !correcta) {
+    return enviarError(res, 401, "CREDENCIALES_INVALIDAS", "Correo o contraseña incorrectos");
+  }
+
+  const token = await emitirToken(await almacenSesiones(), usuario.idUsuario);
+  //Aqui se pasa a snake_case para el frontend
+  res.json({ token, usuario: usuarioRespuesta(usuario) });
 }
