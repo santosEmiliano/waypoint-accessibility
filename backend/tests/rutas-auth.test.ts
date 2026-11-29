@@ -23,7 +23,44 @@ vi.mock("../src/auth/contrasenas", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/auth/contrasenas")>();
   return { ...original, verificarContrasena: vi.fn(original.verificarContrasena) };
 });
-vi.mock("../src/redis", () => ({ obtenerRedis: async () => ({}) }));
+// Redis falso para el límite del login: guarda contadores que vencen, con un reloj que se puede adelantar
+const redis = vi.hoisted(() => {
+  let ahora = 0;
+  const datos = new Map<string, { valor: number; vence: number }>();
+  const vigente = (clave: string) => {
+    const dato = datos.get(clave);
+    if (dato && dato.vence <= ahora) datos.delete(clave);
+    return datos.get(clave);
+  };
+  return {
+    avanzarSegundos: (segundos: number) => (ahora += segundos * 1000),
+    limpiar: () => {
+      datos.clear();
+      ahora = 0;
+    },
+    cliente: {
+      async set(clave: string, valor: string, opciones: { expiration: { value: number }; condition?: string }) {
+        if (opciones.condition === "NX" && vigente(clave)) return null;
+        datos.set(clave, { valor: Number(valor), vence: ahora + opciones.expiration.value * 1000 });
+        return "OK";
+      },
+      async incr(clave: string) {
+        const dato = vigente(clave) ?? { valor: 0, vence: Infinity };
+        dato.valor += 1;
+        datos.set(clave, dato);
+        return dato.valor;
+      },
+      async ttl(clave: string) {
+        const dato = vigente(clave);
+        return dato ? Math.ceil((dato.vence - ahora) / 1000) : -2;
+      },
+      async del(clave: string) {
+        return datos.delete(clave) ? 1 : 0;
+      },
+    },
+  };
+});
+vi.mock("../src/redis", () => ({ obtenerRedis: async () => redis.cliente }));
 vi.mock("../src/auth/sesiones", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
   crearAlmacenRedis: () => almacen,
@@ -53,6 +90,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   almacen = crearAlmacenMemoria();
+  redis.limpiar();
   bd.crearUsuario.mockReset();
   bd.buscarUsuarioPorCorreo.mockReset();
   bd.buscarUsuarioPorId.mockReset();
@@ -404,5 +442,91 @@ describe("PUT /auth/usuario", () => {
 
     expect(res.status).toBe(401);
     expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+});
+
+describe("POST /auth/login: límite de intentos", () => {
+  const correcta = "una-contraseña-segura";
+  const DEMASIADOS_INTENTOS = {
+    error: {
+      codigo: "DEMASIADOS_INTENTOS",
+      mensaje: "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo",
+    },
+  };
+  let anaConHash: UsuarioConHash;
+
+  beforeAll(async () => {
+    anaConHash = { ...ana, contrasenaUsuario: await hashearContrasena(correcta) };
+  });
+
+  beforeEach(() => {
+    bd.buscarUsuarioPorCorreo.mockResolvedValue(anaConHash);
+  });
+
+  const intentar = (contrasena: string, correo = "ana@ejemplo.com") =>
+    request(app).post("/auth/login").send({ correo_usuario: correo, contrasena_usuario: contrasena });
+
+  async function fallar(veces: number, correo?: string) {
+    for (let i = 0; i < veces; i++) expect((await intentar("equivocada", correo)).status).toBe(401);
+  }
+
+  it("deja 5 intentos fallidos y el sexto responde 429 DEMASIADOS_INTENTOS con Retry-After", async () => {
+    await fallar(5);
+
+    const res = await intentar("equivocada");
+
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual(DEMASIADOS_INTENTOS);
+    expect(res.headers["retry-after"]).toBe("900");
+  });
+
+  it("bloqueado, ni la contraseña correcta entra, y ya no se compara con bcrypt", async () => {
+    await fallar(5);
+    vi.mocked(verificarContrasena).mockClear();
+
+    const res = await intentar(correcta);
+
+    expect(res.status).toBe(429);
+    expect(verificarContrasena).not.toHaveBeenCalled();
+    expect(almacen.tamano()).toBe(0);
+  });
+
+  it("el bloqueo es por correo: otro correo puede seguir entrando", async () => {
+    await fallar(5);
+
+    expect((await intentar(correcta, "otra@ejemplo.com")).status).toBe(200);
+  });
+
+  it("un login correcto reinicia el contador", async () => {
+    await fallar(4);
+    expect((await intentar(correcta)).status).toBe(200);
+
+    // Vuelve a tener 5 intentos completos
+    await fallar(5);
+  });
+
+  it("la ventana de 15 minutos empieza con el primer intento y no se alarga estando bloqueado", async () => {
+    await fallar(5);
+    redis.avanzarSegundos(10 * 60);
+
+    const bloqueado = await intentar(correcta);
+    expect(bloqueado.status).toBe(429);
+    expect(bloqueado.headers["retry-after"]).toBe("300");
+
+    redis.avanzarSegundos(5 * 60);
+    expect((await intentar(correcta)).status).toBe(200);
+  });
+
+  it("también cuenta los correos que no existen, para no revelar cuáles tienen cuenta", async () => {
+    bd.buscarUsuarioPorCorreo.mockResolvedValue(null);
+    await fallar(5, "noexiste@ejemplo.com");
+
+    expect((await intentar("equivocada", "noexiste@ejemplo.com")).status).toBe(429);
+  });
+
+  it("cuenta el correo normalizado: cambiar mayúsculas o espacios no da intentos extra", async () => {
+    await fallar(5);
+
+    expect((await intentar("equivocada", "  ANA@Ejemplo.com ")).status).toBe(429);
   });
 });
