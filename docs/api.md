@@ -199,7 +199,7 @@ La app decide que mostrar: puede pintar cada mensaje de `campos` debajo de su ca
   ```
 
 - **`campos` solo describe el formato** ("Formato inválido", "Es obligatorio"), nunca el contenido de la BD ("Este correo no existe").
-- **El login limita los intentos.** Después de varios intentos fallidos seguidos, responde `429`, se usara un rate_limit.
+- **El login limita los intentos.** Después de 5 intentos fallidos con el mismo correo en 15 minutos, responde `429 DEMASIADOS_INTENTOS` hasta que pase la ventana, aunque la contraseña sea la correcta. El encabezado `Retry-After` dice cuántos segundos faltan. Un login correcto reinicia el contador.
 
 ### Códigos HTTP
 
