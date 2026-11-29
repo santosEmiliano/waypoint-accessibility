@@ -75,9 +75,10 @@ void main() {
 
     await tester.tap(find.text('Nuevo'));
     await tester.pumpAndSettle();
-    expect(find.text('Nuevo reporte'), findsOneWidget);
+    expect(find.text('¿Qué barrera encontraste?'), findsOneWidget);
 
-    await tester.pageBack();
+    // Sin nada escrito se cierra sin preguntar.
+    await tester.tap(find.byTooltip('Cerrar sin enviar'));
     await tester.pumpAndSettle();
     expect(find.text('Lo último'), findsOneWidget);
   });

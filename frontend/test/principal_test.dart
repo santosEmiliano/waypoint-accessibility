@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.text('Reportar una barrera'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nuevo reporte'), findsOneWidget);
+    expect(find.text('¿Qué barrera encontraste?'), findsOneWidget);
   });
 
   testWidgets('tocar un reporte abre el detalle', (tester) async {

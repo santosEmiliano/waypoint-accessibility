@@ -24,6 +24,12 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Waypoint usa la cámara para tomar fotos de la barrera que reportas.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Waypoint abre tus fotos para que elijas las de la barrera que reportas.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Waypoint toma tu ubicación para marcar dónde está la barrera que reportas.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
