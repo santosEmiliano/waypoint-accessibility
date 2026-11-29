@@ -123,6 +123,7 @@ El segundo argumento es la página, también opcional:
 
 - **Retorna:** `Reporte[]`, del más nuevo al más viejo según `orden`. Sin resultados (o con `desde` más allá del final) devuelve `[]`.
 - **Desempate por id:** las fechas se guardan al segundo, así que dos reportes pueden tener la misma. Con el mismo segundo va primero el id más alto. Sin ese desempate, el orden entre ellos podría cambiar de una consulta a otra y un reporte se repetiría o se saltaría al pasar de página.
+- **Si cambian reportes entre una página y otra:** la página se calcula contando posiciones (`skip`), así que si mientras tanto se crea un reporte o, con `orden=actualizacion`, alguien mueve uno, la lista se recorre y un reporte puede salir repetido o no salir. Para la app basta con recargar desde la primera página al volver a la lista; evitarlo del todo pediría paginar desde el último reporte visto (fecha e id) en lugar de por posición.
 - `armarFiltros(filtros)` es la parte que arma el `WHERE`; está exportada para probarla sola.
 
 ### `contarReportesPorEstado({ idUsuario?, idCategoria?, texto? })`
