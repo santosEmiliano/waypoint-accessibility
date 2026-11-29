@@ -162,4 +162,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rampa rota en el edificio 1'), findsOneWidget);
   });
+
+  testWidgets('solo en Reportado se puede editar o cancelar', (tester) async {
+    await abrirDetalle(tester, 1);
+    expect(find.text('Editar'), findsNothing);
+    expect(find.text('Cancelar'), findsNothing);
+  });
+
+  testWidgets('Editar abre el formulario con los datos del reporte', (
+    tester,
+  ) async {
+    await abrirDetalle(tester, 2);
+    await bajarHasta(tester, find.text('Editar'));
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edita tu reporte'), findsOneWidget);
+    expect(find.text('Elevador del edificio 3 sin servicio'), findsOneWidget);
+  });
+
+  testWidgets('se cancela con una razón y el recorrido lo muestra', (
+    tester,
+  ) async {
+    await abrirDetalle(tester, 2);
+    await bajarHasta(tester, find.text('Cancelar'));
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Cancelar este reporte?'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Ya lo arreglaron');
+    await tester.tap(find.text('Cancelar reporte'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Se canceló el reporte'), findsOneWidget);
+    // Ya no se puede editar ni cancelar otra vez.
+    expect(find.text('Editar'), findsNothing);
+    await bajarHasta(tester, find.textContaining('Lo cancelaste el'));
+    expect(find.textContaining(': Ya lo arreglaron.'), findsOneWidget);
+  });
+
+  testWidgets('Mantener reporte cierra la hoja sin cancelar', (tester) async {
+    await abrirDetalle(tester, 2);
+    await bajarHasta(tester, find.text('Cancelar'));
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mantener reporte'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Cancelar este reporte?'), findsNothing);
+    expect(find.text('Editar'), findsOneWidget);
+  });
 }
