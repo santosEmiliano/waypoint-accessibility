@@ -1,7 +1,7 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { crearAutenticar, extraerToken, requerirRol } from "../src/auth/middleware";
 import { crearAlmacenMemoria } from "../src/auth/sesiones";
 import { cerrarSesion, emitirToken, leerToken } from "../src/auth/token";
@@ -200,6 +200,34 @@ describe("token", () => {
     process.env.JWT_SECRET = "corto";
     await expect(emitirToken(almacen, 1)).rejects.toThrow(/JWT_SECRET/);
     process.env.JWT_SECRET = SECRETO;
+  });
+
+  it("un JWT_EXPIRES_IN sin unidad se toma como segundos, no como milisegundos", async () => {
+    process.env.JWT_EXPIRES_IN = "28800";
+    const token = await emitirToken(almacen, 1);
+    const { exp, iat } = jwt.decode(token) as { exp: number; iat: number };
+    expect(exp - iat).toBe(28800);
+    process.env.JWT_EXPIRES_IN = "8h";
+  });
+
+  describe("en producción", () => {
+    afterEach(() => {
+      delete process.env.NODE_ENV;
+      process.env.JWT_SECRET = SECRETO;
+    });
+
+    it("rechaza el secreto de ejemplo de .env.example", async () => {
+      process.env.NODE_ENV = "production";
+      process.env.JWT_SECRET = "cambia_este_secreto";
+      await expect(emitirToken(almacen, 1)).rejects.toThrow(/producción/);
+    });
+
+    it("acepta un secreto propio de 32 caracteres o más", async () => {
+      process.env.NODE_ENV = "production";
+      process.env.JWT_SECRET = "a".repeat(48);
+      const token = await emitirToken(almacen, 1);
+      expect(leerToken(token)?.idUsuario).toBe(1);
+    });
   });
 });
 
