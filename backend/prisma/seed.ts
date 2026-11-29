@@ -27,6 +27,8 @@ const ESTADOS = [
 ];
 
 const RONDAS_BCRYPT = 12;
+// Tope de la transacción de la semilla (ver el comentario al final de main)
+const TIEMPO_TRANSACCION_MS = 60_000;
 
 function leerOperador() {
   const correo = process.env.SEED_OPERADOR_CORREO?.trim().toLowerCase();
@@ -82,7 +84,9 @@ async function main() {
         idRol: rolOperador.idRol,
       },
     });
-  });
+    // En el servidor la semilla se corre por un túnel SSH y cada consulta tarda lo que tarda la red:
+    // con los 5 s por defecto de Prisma, la transacción vencía antes de terminar
+  }, { timeout: TIEMPO_TRANSACCION_MS });
 
   const [roles, categorias, estados, operadores] = await Promise.all([
     prisma.rol.count(),
