@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Waypoint toma tu ubicación para marcar dónde está la barrera que reportas.</string>
 </dict>
 </plist>
