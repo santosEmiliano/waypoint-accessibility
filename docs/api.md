@@ -199,7 +199,7 @@ La app decide que mostrar: puede pintar cada mensaje de `campos` debajo de su ca
   ```
 
 - **`campos` solo describe el formato** ("Formato inválido", "Es obligatorio"), nunca el contenido de la BD ("Este correo no existe").
-- **El login limita los intentos.** Después de varios intentos fallidos seguidos, responde `429`, se usara un rate_limit.
+- **El login limita los intentos.** Después de 5 intentos fallidos con el mismo correo en 15 minutos, responde `429 DEMASIADOS_INTENTOS` hasta que pase la ventana, aunque la contraseña sea la correcta. El encabezado `Retry-After` dice cuántos segundos faltan. Un login correcto reinicia el contador.
 
 ### Códigos HTTP
 
@@ -246,7 +246,7 @@ La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con 
 | `POST` | `/auth/login` | Público | Iniciar sesión y recibir el token | #24 |
 | `GET` | `/auth/usuario` | Autenticado | Datos del usuario de la sesión, incluido su rol. Es la misma ruta para `usuario` y `operador` | #24 |
 | `PUT` | `/auth/usuario` | Autenticado | Editar su nombre o su contraseña desde la pantalla de perfil. Para cambiar la contraseña pide la actual. No permite cambiar el rol | #24 |
-| `POST` | `/auth/logout` | Autenticado | Cerrar sesión: el token deja de ser válido en el servidor | #24 |
+| `POST` | `/auth/logout` | Público (manda el token si lo tiene) | Cerrar sesión: el token deja de ser válido en el servidor. Responde `204` siempre, aunque el token falte o ya no sirva, así que nunca da `401` | #24 |
 
 ### Catálogos
 

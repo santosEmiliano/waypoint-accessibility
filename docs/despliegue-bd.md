@@ -111,11 +111,19 @@ ssh -N -L 3307:127.0.0.1:3306 root@IP_DEL_DROPLET
 En otra terminal, desde `backend/`, usa las credenciales de producción solo para estos comandos (las variables de la terminal tienen prioridad sobre tu `.env`):
 
 ```bash
+# Git Bash, Mac o Linux
 export DATABASE_URL="mysql://waypoint_user:CONTRASENA_DB@127.0.0.1:3307/waypoint"
 export SEED_OPERADOR_CORREO="..."  SEED_OPERADOR_CONTRASENA="..."
 npm run db:deploy      # crea las tablas
 npm run db:seed        # roles, categorías, estados y el operador
 npm run db:status      # debe decir que está al día
+```
+
+```powershell
+# PowerShell
+$env:DATABASE_URL = "mysql://waypoint_user:CONTRASENA_DB@127.0.0.1:3307/waypoint"
+$env:SEED_OPERADOR_CORREO = "..."; $env:SEED_OPERADOR_CONTRASENA = "..."
+npm run db:deploy; npm run db:seed; npm run db:status
 ```
 
 Al terminar, cierra esa terminal para que las variables no se queden.

@@ -20,6 +20,7 @@ const HOSTS_LOCALES = ["127.0.0.1", "localhost", "[::1]", "mysql"];
 // Separa DATABASE_URL en las opciones que pide el adaptador de MySQL.
 export function opcionesAdaptador(urlTexto: string) {
   const url = new URL(urlTexto);
+  const esLocal = HOSTS_LOCALES.includes(url.hostname);
   return {
     host: url.hostname,
     port: Number(url.port || 3306),
@@ -34,7 +35,10 @@ export function opcionesAdaptador(urlTexto: string) {
     // MySQL 8 pide un intercambio de llave RSA y el adaptador lo rechaza sin esto.
     // Solo se permite contra la BD local (HOSTS_LOCALES): con una BD remota se expondría la
     // contraseña a un intermediario, así que allá hay que conectarse con TLS.
-    allowPublicKeyRetrieval: HOSTS_LOCALES.includes(url.hostname),
+    allowPublicKeyRetrieval: esLocal,
+    // Contra una BD remota la contraseña viaja por la red: se exige TLS con un certificado válido.
+    // Sin esto, un MySQL remoto sin TLS aceptaría la conexión sin cifrar.
+    ...(esLocal ? {} : { ssl: { rejectUnauthorized: true } }),
   };
 }
 

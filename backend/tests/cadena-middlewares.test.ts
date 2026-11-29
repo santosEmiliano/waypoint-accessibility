@@ -2,12 +2,13 @@
 //   express.json → sanitizar → autenticar → requerirRol → validar → controlador
 // Cada middleware ya tiene sus pruebas por separado; aquí se prueba que juntos respondan lo correcto
 // y qué pasa cuando Redis o la BD no responden. Usa sesiones en memoria y usuarios falsos.
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { crearAutenticar, requerirRol } from "../src/auth/middleware";
 import { crearAlmacenMemoria, type AlmacenSesiones } from "../src/auth/sesiones";
 import { emitirToken } from "../src/auth/token";
+import { manejarErrores } from "../src/errores";
 import type { UsuarioPublico } from "../src/db/usuarios";
 import { esquemas } from "../src/middlewares/esquemas";
 import { sanitizar } from "../src/middlewares/sanitizacion";
@@ -37,11 +38,8 @@ function crearApp() {
   app.post("/reportes", autenticar, validar(esquemas.crearReporte), eco);
   app.post("/reportes/:id/acciones", autenticar, requerirRol("operador"), validar(esquemas.accionCorrectiva), eco);
 
-  // El mismo manejador de errores que backend/src/app.js
-  app.use((error: Error, req: Request, res: Response, _next: NextFunction) => {
-    console.error(error);
-    res.status(500).json({ error: { codigo: "ERROR_INTERNO", mensaje: "Ocurrió un error en el servidor" } });
-  });
+  // El mismo manejador de errores que usa backend/src/app.ts
+  app.use(manejarErrores);
   return app;
 }
 

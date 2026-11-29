@@ -24,8 +24,8 @@ Proyecto final de **Programación de Dispositivos Móviles**, Universidad Autón
 |---|---|---|
 | `frontend/` | Aplicación Flutter | Santos |
 | `backend/` | API REST y controladores | Harim |
-| `database/` | Scripts SQL, semillas y configuración de la BD | Julián |
-| `docs/` | Diagrama entidad-relación, contrato de la API, funciones de acceso a datos | Los tres |
+| `database/` | Modelo entidad-relación, script SQL del esquema y acuerdos con la API ([guía de la BD](database/README.md)) | Julián |
+| `docs/` | Contrato de la API, funciones de acceso a datos, restricciones de la BD, autenticación, validación, despliegue y la colección de Postman | Los tres |
 | `.github/` | Plantilla de Pull Request y Workflows | Los tres |
 
 ## Equipo
@@ -95,8 +95,8 @@ Para detenerla: `docker compose down`. Los datos se quedan guardados en los vol�
 > **Ojo:** `docker compose down -v` borra los volúmenes, o sea, **todos los datos**.
 
 - MySQL queda en `127.0.0.1:3306` y Redis en `127.0.0.1:6379`, solo accesibles desde la misma computadora. En las URL se usa `127.0.0.1` y no `localhost`, para no terminar conectado a otro MySQL instalado en Windows.
-- Si un puerto ya está ocupado, `docker compose up` falla con `ports are not available` o `address already in use`. Lo típico es el servicio **MySQL80** de Windows o el Redis de otro proyecto. Se arregla deteniendo ese servicio, o cambiando `DB_PORT` o `REDIS_PORT` en el `.env` y también el puerto dentro de `DATABASE_URL` o `REDIS_URL`.
-- Si cambias `DB_USER`, `DB_PASSWORD` o `DB_ROOT_PASSWORD` después de haber levantado la BD, MySQL no los toma: solo los lee la primera vez. Hay que borrar el volumen con `down -v` y volver a levantarla.
+- Si un puerto ya está ocupado, `docker compose up` falla con `ports are not available` o `address already in use`. Lo típico es el servicio **MySQL80** de Windows o el Redis de otro proyecto. Se arregla deteniendo ese servicio, o cambiando `DB_PORT` o `REDIS_PORT` en el `.env` y también el puerto dentro de `DATABASE_URL`, `SHADOW_DATABASE_URL` o `REDIS_URL`.
+- Si cambias `DB_NAME`, `DB_USER`, `DB_PASSWORD` o `DB_ROOT_PASSWORD` después de haber levantado la BD, MySQL no los toma: solo los lee la primera vez. Hay que borrar el volumen con `down -v` y volver a levantarla.
 
 #### Esquema con Prisma
 
@@ -163,7 +163,7 @@ Requiere Node.js 22.12 o superior. Está escrito en TypeScript y corre con tsx, 
    npm run dev
    ```
 
-   Al arrancar comprueba la conexión a la BD y debe mostrar `Conectado a la BD`. Si la BD no responde, tarda unos 20 segundos, muestra la causa y se detiene.
+   Al arrancar comprueba la conexión a la BD y debe mostrar `Conectado a la BD`. Si la BD no responde, tarda unos 6 segundos, muestra la causa y se detiene.
 
    Para comprobar que está activo, abrir `http://localhost:3000/health`, que responde `{"estado":"ok"}`.
 
@@ -193,6 +193,8 @@ flutter run -d chrome --web-port=8080
 
 Se agrega en `docs/` conforme avanza el proyecto:
 
-- Diagrama entidad-relación (Julián).
-- Contrato de la API (Harim).
-- Funciones de acceso a datos (Julián).
+- [Guía de la base de datos](database/README.md): modelo entidad-relación, tablas y cómo crear la BD desde cero (Julián).
+- [Contrato de la API](docs/api.md) (Harim).
+- [Funciones de acceso a datos](docs/db-functions.md) y [restricciones de la BD](docs/restricciones-bd.md) (Julián).
+- [Autenticación y roles](docs/autenticacion.md), [validación y sanitización](docs/validacion-sanitizacion.md) y [pruebas de los middlewares](docs/pruebas-middlewares.md) (Julián).
+- [Despliegue de la BD](docs/despliegue-bd.md) y [acceso al servidor](docs/acceso-servidor.md) (Julián).

@@ -13,27 +13,29 @@ Todo vive en `backend/src/middlewares/`, en TypeScript:
 ## El orden de una petición
 
 ```
-express.json()  →  sanitizar  →  autenticar  →  validar(esquema)  →  controlador
-   lee el JSON      limpia el     revisa el       revisa los campos
-                    cuerpo        token           de la ruta
+express.json()  →  sanitizar  →  autenticar  →  requerirRol  →  validar(esquema)  →  controlador
+   lee el JSON      limpia el     revisa el      revisa el       revisa los campos
+                    cuerpo        token          permiso         de la ruta
 ```
 
-`sanitizar` es global (está en `app.ts`). `validar` se pone en cada ruta, con su esquema.
+`sanitizar` es global (está en `app.ts`). `requerirRol` solo va en las rutas del operador (ver `docs/autenticacion.md`). `validar` se pone en cada ruta, con su esquema.
 
 ## Validación (`validar`)
 
 ```js
-import { validar } from "./middlewares/validacion.ts";
-import { esquemas } from "./middlewares/esquemas.ts";
+import { validar } from "./middlewares/validacion";
+import { esquemas } from "./middlewares/esquemas";
 
 router.post("/reportes", autenticar, validar(esquemas.crearReporte), (req, res) => {
   const { titulo_reporte, id_categoria } = req.body; // ya validado y limpio
 });
 
 router.get("/reportes/:id", autenticar, validar(esquemas.idReporte), (req, res) => {
-  const { id } = req.validado.params; // un número, no el texto "7"
+  const { id } = req.validado!.params; // un número, no el texto "7"
 });
 ```
+
+Los imports van sin extensión (con `.ts` falla `npm run typecheck`). El `!` le dice a TypeScript que `req.validado` ya existe, porque `validar` corrió antes.
 
 Qué hace:
 
@@ -64,7 +66,8 @@ Qué hace:
 | `actualizarUsuario` | `PUT /auth/usuario` | Nombre opcional; contraseña actual y nueva van juntas; al menos un cambio |
 | `crearReporte` | `POST /reportes` | Título (1–200), descripción (1–2000), categoría, ubicación (1–255), coordenadas opcionales y juntas |
 | `editarReporte` | `PUT /reportes/:id` | El id y el mismo cuerpo que al crear |
-| `listarReportes` | `GET /reportes` | `id_estado`, `id_categoria`, `q` (hasta 100) y `cancelados` (`true` o `false`), todos opcionales |
+| `listarReportes` | `GET /reportes` | `id_estado`, `id_categoria`, `q` (hasta 100), `cancelados` (`true` o `false`), `limite` (1–100), `desde` (0 o más) y `orden` (`creacion` o `actualizacion`), todos opcionales |
+| `resumenReportes` | `GET /reportes/resumen` | `id_categoria` y `q` (hasta 100), opcionales. El estado, los cancelados y la página se ignoran |
 | `idReporte` | `GET /reportes/:id`, historial, evidencias, asignar | Solo el id |
 | `cancelarReporte` | `PATCH /reportes/:id/cancelar` | La razón, opcional (hasta 2000). Sin razón queda en `null` |
 | `cambiarEstado` | `PATCH /reportes/:id/estado` | `id_estado` y el comentario opcional (hasta 2000) |
@@ -78,15 +81,16 @@ Qué hace:
 | `entero({ max, min? })` | `7` o `"7"` (los parámetros y la query siempre llegan como texto) | Un número. `max` es el tope de la columna, para que un id enorme dé `400` y no un `500` de la BD |
 | `decimal({ min, max, decimales })` | Un número (no un texto) dentro del rango y con máximo esos decimales | El número |
 | `booleano()` | `true`, `false`, `"true"` o `"false"` | `true` o `false` |
+| `unoDe(valores)` | Uno de los valores de la lista, escrito igual (`"CREACION"` no vale) | El valor. El error dice cuáles se aceptan |
 | `correo({ max })` | Un correo con formato `algo@dominio.ext` | En minúsculas y sin espacios |
 | `contrasenaNueva()` | Las reglas de `auth/contrasenas.ts` | La contraseña tal cual, sin limpiar ni recortar |
 | `contrasenaGuardada()` | Cualquier texto no vacío | La contraseña tal cual |
-| `opcional(regla)` | Si no viene (o viene vacío o con solo espacios), el campo se omite | |
+| `opcional(regla)` | Si no viene o viene vacío (`""` o `null`), el campo se omite. Con `texto`, un valor con solo espacios también cuenta como vacío; en las demás reglas da `Formato inválido` (por ejemplo `?desde=%20`) | |
 | `nulable(regla)` | Igual, pero el campo queda en `null` (para columnas que aceptan NULL) | |
 
 Detalles:
 
-- Los largos se cuentan **como MySQL**: un emoji cuenta como 1 carácter (en JavaScript `"😡".length` es 2).
+- Los largos se cuentan **como MySQL**: un emoji cuenta como 1 carácter (en JavaScript `"😡".length` es 2). La excepción es la contraseña, que no se guarda tal cual: su mínimo de 8 se cuenta con `.length` y su máximo en bytes (72), que es lo que le importa a bcrypt.
 - Las reglas entre varios campos (latitud y longitud juntas, contraseña actual y nueva juntas) van en `cruzadas` y solo corren si cada campo por separado está bien.
 - La validación revisa el **formato**. Que la categoría exista o que el cambio de estado sea el siguiente lo revisa la API después (con la BD).
 
@@ -96,17 +100,21 @@ Detalles:
 
 | Qué quita | Por qué |
 |---|---|
-| Etiquetas HTML (`<script>`, `<img onerror=...>`, comentarios `<!-- -->`) | Que nadie guarde código que otra pantalla pueda ejecutar. Se repite hasta que no quede ninguna, para que `<scr<b>ipt>` tampoco pase |
+| Etiquetas HTML (`<script>`, `<img onerror=...>`, comentarios `<!-- -->`) | Que nadie guarde código que otra pantalla pueda ejecutar. Se repite para que `<scr<b>ipt>` tampoco pase, con un tope de 5 vueltas: si después de eso todavía queda algo que parece etiqueta, se quitan los `<` y `>` sueltos. Un comentario sin cerrar (`<!--` sin `-->`) llega hasta el final del texto, como en el navegador |
 | Caracteres de control (byte nulo, escape de terminal...) | Nunca vienen en un texto escrito por una persona y pueden romper los logs o cortar el texto |
-| Caracteres invisibles y los que invierten el texto | Sirven para disfrazar un texto (`archivo‮gnp.exe` se ve como `archivoexe.png`) |
+| Caracteres invisibles y los que invierten el texto (incluida la marca árabe U+061C y los caracteres de etiqueta U+E0000 a U+E007F) | Sirven para disfrazar o esconder un texto (`archivo‮gnp.exe` se ve como `archivoexe.png`) |
 | Las llaves `__proto__`, `constructor` y `prototype` | Evitan que un JSON cambie el comportamiento de todos los objetos del servidor (prototype pollution) |
-| JSON con más de 5 niveles | Esta API no los necesita; responde `400 VALIDACION` |
+| JSON con más de 5 niveles | Esta API no los necesita; responde `400 VALIDACION` con `campos` vacío |
 
-Además une las letras con acento escritas en dos partes (`e` + `´` → `é`, normalización NFC), para que el largo y la búsqueda funcionen igual.
+Además une las letras con acento escritas en dos partes (`e` + `´` → `é`, normalización NFC), para que el largo y la búsqueda funcionen igual. Lo hace también al final, por si quitar algo dejó una letra y su acento separados: así limpiar un texto dos veces da lo mismo que una. Los separadores de línea de Unicode (U+2028 y U+2029) se tratan como saltos de línea.
+
+**Cuidado con los emojis.** El carácter invisible que une los emojis compuestos (U+200D, por ejemplo 🧑‍🦽 "persona en silla de ruedas" o 🏳️‍🌈) se conserva cuando está entre dos emojis, y se quita en cualquier otro lugar. Lo mismo con los caracteres de etiqueta: se conservan solo dentro de una bandera como 🏴󠁧󠁢󠁳󠁣󠁴󠁿.
+
+**Por qué el tope de vueltas.** La revisión encontró que un texto de 11 KB con cientos de `<!--` sin cerrar y etiquetas anidadas tardaba unos 17 s en limpiarse, y como `sanitizar` corre antes de pedir sesión, cualquiera podía trabar el servidor (ReDoS). Con el comentario que llega hasta el final y el tope, tarda menos de 1 ms.
 
 Qué **no** toca:
 
-- **Las contraseñas** (cualquier campo que empiece con `contrasena`): limpiarlas cambiaría la contraseña que eligió la persona.
+- **Las contraseñas** (cualquier campo de texto que empiece con `contrasena`): limpiarlas cambiaría la contraseña que eligió la persona. Si en ese campo viene algo que no es texto (un objeto, por ejemplo), sí se revisa como todo lo demás.
 - Un `<` o `>` que no forma una etiqueta: `"La rampa mide < 2 m"` queda igual. Lo que sí parece etiqueta se quita aunque no lo sea (`"a<b y c>d"` queda `"ad"`); es poco probable en un reporte y es el precio de quitar el HTML.
 - Las comillas, los punto y coma ni nada que parezca SQL: no se escapan ni se borran.
 
@@ -131,6 +139,7 @@ Las pruebas encontraron que Prisma **no escapa los comodines de `LIKE`** (`%` y 
 | `tests/sanitizacion.test.ts` | Entradas maliciosas básicas: XSS (`<script>`, `<img onerror>`, `javascript:`, etiquetas anidadas), byte nulo, caracteres invisibles, prototype pollution, JSON muy anidado. Y que no estropea textos normales, acentos, emojis ni contraseñas |
 | `tests/validacion.test.ts` | Cada esquema del contrato: campos obligatorios, tipos equivocados, largos (con emojis), rangos de coordenadas, ids inválidos o enormes, filtros repetidos, campos de más (`nombre_rol`) |
 | `tests/sanitizacion.integracion.test.ts` | Contra la **BD real**: inyecciones SQL guardadas como texto, las tablas intactas, búsqueda con SQL y con comodines, y la revisión de `src/` |
+| `tests/sanitizacion.revision.test.ts` | Lo que encontró la revisión: emojis compuestos, invisibles que faltaban, separadores de línea, idempotencia y campos `contrasena*` que no son texto |
 | `tests/app.test.ts` | Que `app.ts` pasa el cuerpo por `sanitizar` |
 
 Las de BD real necesitan `docker compose up -d` con la BD migrada y sembrada; si no está, se saltan solas.
