@@ -3,6 +3,7 @@ import cors from 'cors';
 import { manejarErrores, rutaNoEncontrada } from './errores';
 import { sanitizar } from './middlewares/sanitizacion';
 import {rutasAuth} from './routes/auth'
+import { rutasCatalogos } from './routes/catalogos';
 
 const app = express();
 
@@ -26,8 +27,9 @@ app.get('/health', (req, res) => {
   res.json({ estado: 'ok' });
 });
 
-//Endopoint/Rutas 
+//API'S
 app.use('/auth', rutasAuth);
+app.use(rutasCatalogos);
 
 // Siempre al final, después de las rutas
 app.use(rutaNoEncontrada);
