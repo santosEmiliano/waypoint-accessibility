@@ -67,3 +67,68 @@ Un `CHECK` solo ve la fila que se guarda: no puede consultar otra tabla. Las reg
 Se descartaron los triggers para estas reglas: complican las migraciones (MySQL pide permisos extra al usuario que migra cuando el binlog está activo) y esconden la lógica en un lugar que el equipo no revisa.
 
 Detalle: `database/README.md` y `docs/restricciones-bd.md`.
+
+## 2. Persistencia en el servidor
+
+Esta sección trata de dónde y cómo se guardan los datos en el servidor. La persistencia local de la app (sin conexión) es parte de Santos.
+
+### 2.1 Tecnologías elegidas
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Base de datos | MySQL 8.4 LTS | Relacional, con llaves foráneas, transacciones y `CHECK`. Es la que el equipo conoce y la versión con soporte largo |
+| Acceso a datos | Prisma 7.10.1, con el adaptador `mariadb` | Consultas parametrizadas siempre, tipos de TypeScript generados del esquema y migraciones versionadas. Se fijó la versión exacta porque `npm` instalaba una versión de prueba de Prisma 8 |
+| Sesiones | Redis 7.4 | Guarda las sesiones activas con vencimiento automático (sección 3.2) |
+| Entorno | Docker Compose | Los tres levantan la misma BD con un comando, sin instalar MySQL en Windows ni chocar con otro MySQL instalado |
+
+### 2.2 El esquema versionado
+
+El esquema lo crean las **migraciones de Prisma** (`backend/prisma/migrations/`), no un script corrido a mano:
+
+- `esquema_inicial`: las 7 tablas, las llaves, los valores únicos y los primeros 3 `CHECK`.
+- `revision_restricciones`: los otros 10 `CHECK`, que salieron de revisar qué datos inconsistentes todavía aceptaba la BD.
+
+Con migraciones, cada cambio del esquema queda en el historial de Git, y la BD de cada integrante y la del servidor se ponen al día con `npm run db:deploy`. Prisma no sabe declarar `CHECK`, así que se escriben a mano al final de cada `migration.sql`. Para leer el esquema completo de corrido, o crear la BD sin Node, está `database/waypoint.sql`, que se comprobó idéntico a la BD que dejan las migraciones.
+
+**La semilla** (`npm run db:seed`) carga los roles, las categorías, los 4 estados y un operador de prueba. Es idempotente: se puede correr las veces que sea sin duplicar nada, y si el operador ya existe no le cambia la contraseña. El correo y la contraseña del operador salen del `.env`, no del código.
+
+### 2.3 La capa de acceso a datos
+
+La API no escribe consultas: llama a las funciones de `backend/src/db/` (usuarios, reportes, categorías, historial y evidencias), documentadas en `docs/db-functions.md` con lo que reciben, lo que devuelven y los errores que lanzan. Así las reglas de la BD viven en un solo lugar, y Harim pudo programar las rutas sin conocer el esquema a fondo.
+
+**Cada cambio y su historial se guardan juntos.** Crear, editar, cancelar, asignar, cambiar de estado y registrar una acción correctiva escriben su movimiento en `historial` dentro de la misma transacción (`prisma.$transaction`): o se guardan los dos o ninguno. Si el historial falla, el cambio se deshace. Así nunca hay un reporte que cambió de estado sin registro de quién lo hizo.
+
+### 2.4 Cambios simultáneos
+
+Dos personas pueden actuar sobre el mismo reporte al mismo tiempo. En lugar de leer el reporte, revisar y luego escribir (entre la lectura y la escritura otro puede cambiarlo), **las condiciones van dentro del propio `UPDATE`**, que MySQL ejecuta de forma atómica:
+
+| Operación | Condición del `UPDATE` | Si otro llegó primero |
+|---|---|---|
+| Asignar | `id_operador IS NULL`, no cancelado y no Resuelto | Afecta 0 filas; la API responde `409` |
+| Cambiar de estado | El estado sigue siendo el que vio el operador | Afecta 0 filas; la API responde `409 ESTADO_DESACTUALIZADO` y no se pisa el cambio del otro |
+| Cancelar o editar | Es del usuario, no está cancelado y sigue en Reportado | No se cancela ni se edita un reporte que un operador acaba de mover |
+| Acción correctiva | Es el operador asignado, no está cancelado y está en En análisis o En atención | No queda una acción en un reporte que otro acaba de resolver o cancelar |
+
+Las funciones devuelven cuántas filas cambiaron, y la API decide la respuesta.
+
+**Otros detalles de las consultas:**
+- **Búsqueda por texto:** Prisma no escapa los comodines de `LIKE`, así que buscar `%` devolvía todos los reportes. Se escapan antes de consultar (`escaparLike`).
+- **Paginación:** el listado acepta `limite` (máximo 100) y `desde`. Como las fechas se guardan al segundo, dos reportes creados en el mismo segundo podían cambiar de orden entre páginas; se ordena por fecha y luego por id para que el orden sea siempre el mismo.
+- **Resumen por estado:** la pantalla principal muestra cuántos reportes hay en cada estado con una sola consulta agrupada (`groupBy`), en vez de pedir la lista completa y contarla en la app. Los estados sin reportes salen con 0.
+
+### 2.5 Docker y el servidor
+
+En desarrollo, `docker compose up -d` levanta MySQL y Redis. En el servidor se usa el mismo archivo más `docker-compose.prod.yml`, que agrega `restart: always` y reduce la memoria de MySQL para que quepa en el servidor de 1 GB.
+
+| Decisión | Por qué |
+|---|---|
+| Un droplet de DigitalOcean de 6 USD al mes, el mismo del backend | Se cobra por segundo y el proyecto dura un mes. El backend llega a la BD sin salir del servidor |
+| Los datos en volúmenes de Docker | Sobreviven a reiniciar los contenedores y el servidor (es la prueba 9.2) |
+| MySQL y Redis escuchan solo en `127.0.0.1` | No se puede llegar a ellos desde internet. El firewall solo abre SSH (22) y el backend (80 y 443) |
+| Migraciones y semilla por un túnel SSH | El servidor no necesita Node para la BD, y el puerto de MySQL nunca se abre |
+| Contraseñas solo en el `.env` del servidor | Nunca en el repositorio. Las de producción son distintas a las de desarrollo y se generan al azar |
+| 1 GB de memoria de intercambio (swap) | Con MySQL, Redis y el backend en 1 GB de RAM, evita que el sistema mate un proceso |
+
+La conexión desde el backend tiene dos ajustes que salieron de las pruebas: si la BD se cae, una consulta falla en unos 6 segundos en vez de 20 (`acquireTimeout` de 3 s), y el intercambio de llave que pide MySQL 8 solo se permite contra la BD del mismo servidor; contra una BD remota se exige TLS para no exponer la contraseña.
+
+Detalle: `docs/db-functions.md`, `docs/despliegue-bd.md` y `docs/acceso-servidor.md`.
