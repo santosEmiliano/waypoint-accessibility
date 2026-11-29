@@ -29,15 +29,15 @@ export function manejarErrores(error: ErrorDeExpress, req: Request, res: Respons
     return next(error);
   }
 
-  // Error del cliente: 400, no 500
+  // Error del cliente: 400, no 500. Lleva `campos` vacío como todo VALIDACION del contrato
   if (error.expose && error.status && error.status >= 400 && error.status < 500) {
     const conocido = MENSAJES_PETICION[error.type ?? error.code ?? ""];
     if (conocido) {
-      return enviarError(res, 400, "VALIDACION", conocido);
+      return res.status(400).json({ error: { codigo: "VALIDACION", mensaje: conocido, campos: {} } });
     }
     // No contemplado: una línea en el log, sin traza
     console.warn(`Petición rechazada (${error.status}): ${error.type ?? error.code ?? "sin tipo"} - ${error.message}`);
-    return enviarError(res, 400, "VALIDACION", "No se pudo leer la petición");
+    return res.status(400).json({ error: { codigo: "VALIDACION", mensaje: "No se pudo leer la petición", campos: {} } });
   }
 
   console.error(error);
