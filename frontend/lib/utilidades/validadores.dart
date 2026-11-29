@@ -30,3 +30,36 @@ String? validarNombre(String? texto) {
   if (nombre.length > 100) return 'El nombre es demasiado largo';
   return null;
 }
+
+// Del reporte. Los límites son los del contrato de la API.
+
+String? _validarTexto(
+  String? texto, {
+  required String siFalta,
+  required int maximo,
+}) {
+  final limpio = texto?.trim() ?? '';
+  if (limpio.isEmpty) return siFalta;
+  if (limpio.length > maximo) return 'Usa máximo $maximo caracteres';
+  return null;
+}
+
+String? validarTitulo(String? texto) =>
+    _validarTexto(texto, siFalta: 'Escribe un título corto', maximo: 200);
+
+String? validarDescripcion(String? texto) =>
+    _validarTexto(texto, siFalta: 'Describe el problema', maximo: 2000);
+
+/// La referencia del lugar es obligatoria aunque haya GPS, es lo que se usa
+/// si no se pudo tomar la ubicación.
+String? validarReferencia(String? texto) => _validarTexto(
+  texto,
+  siFalta: 'Escribe una referencia del lugar',
+  maximo: 255,
+);
+
+/// La razón para cancelar es opcional.
+String? validarRazonCancelacion(String? texto) {
+  if ((texto?.trim().length ?? 0) > 2000) return 'Usa máximo 2000 caracteres';
+  return null;
+}
