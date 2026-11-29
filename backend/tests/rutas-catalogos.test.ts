@@ -5,11 +5,16 @@ import { crearAlmacenMemoria } from "../src/auth/sesiones";
 import { emitirToken } from "../src/auth/token";
 import type { UsuarioPublico } from "../src/db/usuarios";
 
-const bd = vi.hoisted(() => ({ listarCategorias: vi.fn(), buscarUsuarioPorId: vi.fn() }));
+const bd = vi.hoisted(() => ({
+  listarCategorias: vi.fn(),
+  listarEstados: vi.fn(),
+  buscarUsuarioPorId: vi.fn(),
+}));
 
 vi.mock("../src/db/categorias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/categorias")>()),
   listarCategorias: bd.listarCategorias,
+  listarEstados: bd.listarEstados,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -42,6 +47,7 @@ beforeAll(() => {
 beforeEach(async () => {
   almacen = crearAlmacenMemoria();
   bd.listarCategorias.mockReset();
+  bd.listarEstados.mockReset();
   bd.buscarUsuarioPorId.mockResolvedValue(ana);
   autorizacion = { Authorization: `Bearer ${await emitirToken(almacen, ana.idUsuario)}` };
 });
@@ -75,6 +81,37 @@ describe("GET /categorias", () => {
     expect(res.status).toBe(401);
     expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
     expect(bd.listarCategorias).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /estados", () => {
+  it("responde 200 con los 4 estados en el orden que da la BD (por orden_estado)", async () => {
+    bd.listarEstados.mockResolvedValue([
+      { idEstado: 1, nombreEstado: "Reportado", ordenEstado: 1 },
+      { idEstado: 2, nombreEstado: "En análisis", ordenEstado: 2 },
+      { idEstado: 3, nombreEstado: "En atención", ordenEstado: 3 },
+      { idEstado: 4, nombreEstado: "Resuelto", ordenEstado: 4 },
+    ]);
+
+    const res = await request(app).get("/estados").set(autorizacion);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      estados: [
+        { id_estado: 1, nombre_estado: "Reportado", orden_estado: 1 },
+        { id_estado: 2, nombre_estado: "En análisis", orden_estado: 2 },
+        { id_estado: 3, nombre_estado: "En atención", orden_estado: 3 },
+        { id_estado: 4, nombre_estado: "Resuelto", orden_estado: 4 },
+      ],
+    });
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token, sin llegar a la BD", async () => {
+    const res = await request(app).get("/estados");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+    expect(bd.listarEstados).not.toHaveBeenCalled();
   });
 });
 
