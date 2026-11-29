@@ -96,17 +96,21 @@ Detalles:
 
 | Qué quita | Por qué |
 |---|---|
-| Etiquetas HTML (`<script>`, `<img onerror=...>`, comentarios `<!-- -->`) | Que nadie guarde código que otra pantalla pueda ejecutar. Se repite hasta que no quede ninguna, para que `<scr<b>ipt>` tampoco pase |
+| Etiquetas HTML (`<script>`, `<img onerror=...>`, comentarios `<!-- -->`) | Que nadie guarde código que otra pantalla pueda ejecutar. Se repite para que `<scr<b>ipt>` tampoco pase, con un tope de 5 vueltas: si después de eso todavía queda algo que parece etiqueta, se quitan los `<` y `>` sueltos. Un comentario sin cerrar (`<!--` sin `-->`) llega hasta el final del texto, como en el navegador |
 | Caracteres de control (byte nulo, escape de terminal...) | Nunca vienen en un texto escrito por una persona y pueden romper los logs o cortar el texto |
-| Caracteres invisibles y los que invierten el texto | Sirven para disfrazar un texto (`archivo‮gnp.exe` se ve como `archivoexe.png`) |
+| Caracteres invisibles y los que invierten el texto (incluida la marca árabe U+061C y los caracteres de etiqueta U+E0000 a U+E007F) | Sirven para disfrazar o esconder un texto (`archivo‮gnp.exe` se ve como `archivoexe.png`) |
 | Las llaves `__proto__`, `constructor` y `prototype` | Evitan que un JSON cambie el comportamiento de todos los objetos del servidor (prototype pollution) |
-| JSON con más de 5 niveles | Esta API no los necesita; responde `400 VALIDACION` |
+| JSON con más de 5 niveles | Esta API no los necesita; responde `400 VALIDACION` con `campos` vacío |
 
-Además une las letras con acento escritas en dos partes (`e` + `´` → `é`, normalización NFC), para que el largo y la búsqueda funcionen igual.
+Además une las letras con acento escritas en dos partes (`e` + `´` → `é`, normalización NFC), para que el largo y la búsqueda funcionen igual. Lo hace también al final, por si quitar algo dejó una letra y su acento separados: así limpiar un texto dos veces da lo mismo que una. Los separadores de línea de Unicode (U+2028 y U+2029) se tratan como saltos de línea.
+
+**Cuidado con los emojis.** El carácter invisible que une los emojis compuestos (U+200D, por ejemplo 🧑‍🦽 "persona en silla de ruedas" o 🏳️‍🌈) se conserva cuando está entre dos emojis, y se quita en cualquier otro lugar. Lo mismo con los caracteres de etiqueta: se conservan solo dentro de una bandera como 🏴󠁧󠁢󠁳󠁣󠁴󠁿.
+
+**Por qué el tope de vueltas.** La revisión encontró que un texto de 11 KB con cientos de `<!--` sin cerrar y etiquetas anidadas tardaba unos 17 s en limpiarse, y como `sanitizar` corre antes de pedir sesión, cualquiera podía trabar el servidor (ReDoS). Con el comentario que llega hasta el final y el tope, tarda menos de 1 ms.
 
 Qué **no** toca:
 
-- **Las contraseñas** (cualquier campo que empiece con `contrasena`): limpiarlas cambiaría la contraseña que eligió la persona.
+- **Las contraseñas** (cualquier campo de texto que empiece con `contrasena`): limpiarlas cambiaría la contraseña que eligió la persona. Si en ese campo viene algo que no es texto (un objeto, por ejemplo), sí se revisa como todo lo demás.
 - Un `<` o `>` que no forma una etiqueta: `"La rampa mide < 2 m"` queda igual. Lo que sí parece etiqueta se quita aunque no lo sea (`"a<b y c>d"` queda `"ad"`); es poco probable en un reporte y es el precio de quitar el HTML.
 - Las comillas, los punto y coma ni nada que parezca SQL: no se escapan ni se borran.
 
@@ -131,6 +135,7 @@ Las pruebas encontraron que Prisma **no escapa los comodines de `LIKE`** (`%` y 
 | `tests/sanitizacion.test.ts` | Entradas maliciosas básicas: XSS (`<script>`, `<img onerror>`, `javascript:`, etiquetas anidadas), byte nulo, caracteres invisibles, prototype pollution, JSON muy anidado. Y que no estropea textos normales, acentos, emojis ni contraseñas |
 | `tests/validacion.test.ts` | Cada esquema del contrato: campos obligatorios, tipos equivocados, largos (con emojis), rangos de coordenadas, ids inválidos o enormes, filtros repetidos, campos de más (`nombre_rol`) |
 | `tests/sanitizacion.integracion.test.ts` | Contra la **BD real**: inyecciones SQL guardadas como texto, las tablas intactas, búsqueda con SQL y con comodines, y la revisión de `src/` |
+| `tests/sanitizacion.revision.test.ts` | Lo que encontró la revisión: emojis compuestos, invisibles que faltaban, separadores de línea, idempotencia y campos `contrasena*` que no son texto |
 | `tests/app.test.ts` | Que `app.ts` pasa el cuerpo por `sanitizar` |
 
 Las de BD real necesitan `docker compose up -d` con la BD migrada y sembrada; si no está, se saltan solas.

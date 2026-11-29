@@ -23,6 +23,8 @@ Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` 
 | `cerrarSesion(almacen, token)` | Borra la sesión. Se usa en `POST /auth/logout`. Si el token ya no era válido no hace nada, y el logout igual responde `204` |
 | `leerToken(token)` | Devuelve `{ idUsuario, idSesion }` o `null` si es inválido, alterado o vencido |
 
+La sesión guarda el id de su usuario, y `autenticar` revisa que coincida con el del token. Así, alguien que consiguiera el secreto no podría usar el id de su propia sesión en un token con el id de otra persona.
+
 El `almacen` se obtiene así:
 
 ```ts
@@ -49,11 +51,11 @@ app.get("/admin/reportes", autenticar, soloOperador, (req, res) => { /* ... */ }
 
 | Variable | Para qué |
 |---|---|
-| `JWT_SECRET` | Firma de los tokens. Cámbialo del valor de ejemplo |
-| `JWT_EXPIRES_IN` | Vigencia del token (`8h`) |
+| `JWT_SECRET` | Firma de los tokens. Cámbialo del valor de ejemplo. En el servidor (`NODE_ENV=production`) debe tener al menos 32 caracteres, así que el de ejemplo no sirve; se genera con `openssl rand -hex 24` |
+| `JWT_EXPIRES_IN` | Vigencia del token: `8h`, `30m`, `2d`... Un número sin unidad se toma como segundos (`28800` = 8 h) |
 | `REDIS_URL` | Conexión a Redis, donde viven las sesiones |
 
-Redis debe estar levantado (`docker compose up -d`) para cualquier ruta protegida.
+Redis debe estar levantado (`docker compose up -d`) para cualquier ruta protegida. Si no responde, esas rutas contestan `500` en unos segundos (ver `docs/pruebas-middlewares.md`).
 
 ## Qué falta (lo hace la API, #24)
 
