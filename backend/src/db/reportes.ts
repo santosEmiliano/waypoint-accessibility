@@ -40,15 +40,20 @@ export type DatosReporte = {
   longitud?: number | null;
 };
 
-// Crea el reporte en el estado con orden 1 (Reportado) y escribe el historial `creacion`.
-// Lanza Error si viene solo la latitud o solo la longitud, y el error de la BD si la categoría
-// o el usuario no existen (llave foránea).
-export async function crearReporte(datos: DatosReporte): Promise<Reporte> {
+// La latitud y la longitud van juntas: o vienen las dos o ninguna (la BD también lo revisa con un CHECK)
+function revisarCoordenadas(datos: { latitud?: number | null; longitud?: number | null }) {
   const hayLatitud = datos.latitud !== undefined && datos.latitud !== null;
   const hayLongitud = datos.longitud !== undefined && datos.longitud !== null;
   if (hayLatitud !== hayLongitud) {
     throw new Error("La latitud y la longitud van juntas: o vienen las dos o ninguna");
   }
+}
+
+// Crea el reporte en el estado con orden 1 (Reportado) y escribe el historial `creacion`.
+// Lanza Error si viene solo la latitud o solo la longitud, y el error de la BD si la categoría
+// o el usuario no existen (llave foránea).
+export async function crearReporte(datos: DatosReporte): Promise<Reporte> {
+  revisarCoordenadas(datos);
 
   return prisma.$transaction(async (tx) => {
     const estadoInicial = await tx.estado.findUniqueOrThrow({ where: { ordenEstado: ORDEN_ESTADO_INICIAL } });
@@ -226,5 +231,52 @@ export async function cambiarEstadoReporte(datos: {
     });
     const reporte = await tx.reporte.findUniqueOrThrow({ where: { idReporte: datos.idReporte }, select: seleccionReporte });
     return { actualizadas: 1, reporte };
+  });
+}
+
+export type ResultadoEditar =
+  | { resultado: "ok"; reporte: Reporte }
+  // No existe, o es de otro usuario
+  | { resultado: "no_encontrado" }
+  // Es suyo, pero ya no está en Reportado o está cancelado
+  | { resultado: "no_editable" };
+
+// Para PUT /reportes/:id: reemplaza el contenido del reporte (se manda completo, como al crearlo) y
+// escribe el historial `edicion`. Solo el dueño, solo en Reportado y si no está cancelado.
+// Las condiciones van en el WHERE del UPDATE: si un operador lo pasa a En análisis justo antes,
+// no se aplica la edición. Si no vienen coordenadas, quedan en null.
+// Lanza Error si viene solo la latitud o solo la longitud, y el error de la BD si la categoría no existe.
+export async function editarReporte(datos: DatosReporte & { idReporte: number }): Promise<ResultadoEditar> {
+  revisarCoordenadas(datos);
+
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.reporte.updateMany({
+      where: {
+        idReporte: datos.idReporte,
+        idUsuario: datos.idUsuario,
+        canceladoReporte: false,
+        estado: { ordenEstado: ORDEN_ESTADO_INICIAL },
+      },
+      data: {
+        idCategoria: datos.idCategoria,
+        tituloReporte: datos.titulo.trim(),
+        descripcionReporte: datos.descripcion.trim(),
+        ubicacionReporte: datos.ubicacion.trim(),
+        latitudReporte: datos.latitud ?? null,
+        longitudReporte: datos.longitud ?? null,
+      },
+    });
+
+    if (count === 0) {
+      const esSuyo = await tx.reporte.findFirst({
+        where: { idReporte: datos.idReporte, idUsuario: datos.idUsuario },
+        select: { idReporte: true },
+      });
+      return esSuyo ? { resultado: "no_editable" } : { resultado: "no_encontrado" };
+    }
+
+    await registrarHistorial(tx, { idReporte: datos.idReporte, idUsuario: datos.idUsuario, tipo: "edicion" });
+    const reporte = await tx.reporte.findUniqueOrThrow({ where: { idReporte: datos.idReporte }, select: seleccionReporte });
+    return { resultado: "ok", reporte };
   });
 }
