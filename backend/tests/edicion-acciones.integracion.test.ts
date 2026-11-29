@@ -1,4 +1,4 @@
-// editarReporte contra la BD REAL (MySQL de docker compose, ya migrada
+// editarReporte y registrarAccionCorrectiva contra la BD REAL (MySQL de docker compose, ya migrada
 // y con la semilla). Si la BD no está disponible se saltan solas.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/prisma";
@@ -9,6 +9,7 @@ import {
   cancelarReporte,
   crearReporte,
   editarReporte,
+  registrarAccionCorrectiva,
 } from "../src/db/reportes";
 
 async function hayBd(): Promise<boolean> {
@@ -23,7 +24,7 @@ async function hayBd(): Promise<boolean> {
 const disponible = await hayBd();
 const marca = `prueba-edicion-${Date.now()}`;
 
-describe.skipIf(!disponible)("editarReporte (BD real)", () => {
+describe.skipIf(!disponible)("editarReporte y registrarAccionCorrectiva (BD real)", () => {
   let idUsuario: number;
   let idOtroUsuario: number;
   let idOperador: number;
@@ -152,6 +153,61 @@ describe.skipIf(!disponible)("editarReporte (BD real)", () => {
       await expect(editarReporte({ ...datosBase(), idReporte, idCategoria: 250 })).rejects.toThrow();
       expect((await prisma.reporte.findUniqueOrThrow({ where: { idReporte } })).idCategoria).toBe(categorias[0]);
       expect(await prisma.historial.count({ where: { idReporte } })).toBe(1);
+    });
+  });
+
+  describe("registrarAccionCorrectiva", () => {
+    it.each([2, 3])("el operador asignado la registra en el estado con orden %i, justo después de cambiarlo", async (orden) => {
+      // Mismo segundo que el último cambio: el UPDATE que bloquea la fila no cambia ningún valor visible,
+      // y aun así debe contar la fila
+      const idReporte = await reporteEnEstado(orden);
+      const res = await registrarAccionCorrectiva({ idReporte, idOperador, descripcion: "  Se colocó una rampa temporal " });
+
+      expect(res.resultado).toBe("ok");
+      if (res.resultado !== "ok") return;
+      expect(res.historial.tipoHistorial).toBe("accion_correctiva");
+      expect(res.historial.descripcionHistorial).toBe("Se colocó una rampa temporal");
+      expect(res.historial.estadoAnterior).toBeNull();
+      expect(res.historial.estadoNuevo).toBeNull();
+      expect(res.historial.usuario.idUsuario).toBe(idOperador);
+
+      const reporte = await prisma.reporte.findUniqueOrThrow({ where: { idReporte }, include: { estado: true } });
+      expect(reporte.estado.ordenEstado).toBe(orden);
+    });
+
+    it("en Reportado o Resuelto responde no_editable", async () => {
+      const reportado = await reporteEnEstado(1);
+      expect((await registrarAccionCorrectiva({ idReporte: reportado, idOperador, descripcion: "x" })).resultado).toBe(
+        "no_editable",
+      );
+      const resuelto = await reporteEnEstado(4);
+      expect((await registrarAccionCorrectiva({ idReporte: resuelto, idOperador, descripcion: "x" })).resultado).toBe(
+        "no_editable",
+      );
+      expect(await prisma.historial.count({ where: { idReporte: resuelto, tipoHistorial: "accion_correctiva" } })).toBe(0);
+    });
+
+    it("otro operador responde sin_permiso", async () => {
+      const idReporte = await reporteEnEstado(2);
+      const res = await registrarAccionCorrectiva({ idReporte, idOperador: idOtroOperador, descripcion: "x" });
+      expect(res.resultado).toBe("sin_permiso");
+    });
+
+    it("un reporte sin operador responde sin_permiso", async () => {
+      const { idReporte } = await nuevoReporte();
+      expect((await registrarAccionCorrectiva({ idReporte, idOperador, descripcion: "x" })).resultado).toBe("sin_permiso");
+    });
+
+    it("un id que no existe responde no_encontrado", async () => {
+      expect(
+        (await registrarAccionCorrectiva({ idReporte: 4_000_000_000, idOperador, descripcion: "x" })).resultado,
+      ).toBe("no_encontrado");
+    });
+
+    it("sin descripción lanza un error sin tocar la BD", async () => {
+      const idReporte = await reporteEnEstado(2);
+      await expect(registrarAccionCorrectiva({ idReporte, idOperador, descripcion: "   " })).rejects.toThrow(/descripción/);
+      expect(await prisma.historial.count({ where: { idReporte, tipoHistorial: "accion_correctiva" } })).toBe(0);
     });
   });
 });

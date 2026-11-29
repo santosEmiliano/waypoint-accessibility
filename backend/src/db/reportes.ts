@@ -2,7 +2,7 @@
 // Toda función que cambia un reporte escribe su historial en la MISMA transacción:
 // o se guardan los dos, o no se guarda ninguno.
 import type { Prisma } from "../generated/prisma/client";
-import { registrarHistorial } from "./historial";
+import { registrarHistorial, type FilaHistorial } from "./historial";
 import { prisma } from "./prisma";
 
 export const ORDEN_ESTADO_INICIAL = 1;
@@ -278,5 +278,60 @@ export async function editarReporte(datos: DatosReporte & { idReporte: number })
     await registrarHistorial(tx, { idReporte: datos.idReporte, idUsuario: datos.idUsuario, tipo: "edicion" });
     const reporte = await tx.reporte.findUniqueOrThrow({ where: { idReporte: datos.idReporte }, select: seleccionReporte });
     return { resultado: "ok", reporte };
+  });
+}
+
+// Estados en los que el operador asignado puede registrar acciones correctivas: En análisis y En atención
+export const ORDENES_CON_ACCIONES = [2, 3];
+
+export type ResultadoAccion =
+  | { resultado: "ok"; historial: FilaHistorial }
+  | { resultado: "no_encontrado" }
+  // Existe, pero quien la registra no es el operador asignado
+  | { resultado: "sin_permiso" }
+  // Es suyo, pero está cancelado o no está en En análisis ni en En atención
+  | { resultado: "no_editable" };
+
+// Para POST /reportes/:id/acciones: el operador asignado registra lo que se hizo. No cambia el estado;
+// se guarda en el historial como `accion_correctiva`, con la descripción (obligatoria).
+// La revisión del reporte y la inserción van juntas: primero se bloquea la fila con un UPDATE que lleva
+// las condiciones en el WHERE (solo toca la fecha de actualización), y si no afecta ninguna fila no se
+// escribe nada. Así un cambio de estado o una cancelación al mismo tiempo no deja una acción en un
+// reporte que ya no la admite.
+export async function registrarAccionCorrectiva(datos: {
+  idReporte: number;
+  idOperador: number;
+  descripcion: string;
+}): Promise<ResultadoAccion> {
+  const descripcion = datos.descripcion.trim();
+  if (!descripcion) throw new Error("La acción correctiva necesita una descripción");
+
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.reporte.updateMany({
+      where: {
+        idReporte: datos.idReporte,
+        idOperador: datos.idOperador,
+        canceladoReporte: false,
+        estado: { ordenEstado: { in: ORDENES_CON_ACCIONES } },
+      },
+      data: { actualizacionReporte: new Date() },
+    });
+
+    if (count === 0) {
+      const reporte = await tx.reporte.findUnique({
+        where: { idReporte: datos.idReporte },
+        select: { idOperador: true },
+      });
+      if (!reporte) return { resultado: "no_encontrado" };
+      return reporte.idOperador === datos.idOperador ? { resultado: "no_editable" } : { resultado: "sin_permiso" };
+    }
+
+    const historial = await registrarHistorial(tx, {
+      idReporte: datos.idReporte,
+      idUsuario: datos.idOperador,
+      tipo: "accion_correctiva",
+      descripcion,
+    });
+    return { resultado: "ok", historial };
   });
 }
