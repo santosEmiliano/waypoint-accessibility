@@ -193,3 +193,37 @@ Como corre antes de pedir sesión, la limpieza también tiene que ser rápida co
 | La BD o Redis vuelven | La misma sesión sigue funcionando | No hay que volver a iniciar sesión |
 
 Detalle: `docs/autenticacion.md`, `docs/validacion-sanitizacion.md` y `docs/pruebas-middlewares.md`.
+
+## 4. Pruebas de esta parte
+
+Las pruebas automáticas corren con `npm test` desde `backend/` (vitest y supertest). Las de integración usan la BD real en Docker y se saltan solas si no está levantada.
+
+| Qué se prueba | Archivos |
+|---|---|
+| Funciones de acceso a datos | `usuarios`, `reportes`, `evidencias`, `historial.integracion`, `evidencias.integracion`, `paginacion.integracion` |
+| Restricciones de la BD | `restricciones.integracion`: cada `CHECK`, llave y valor único rechaza lo que debe |
+| Autenticación y roles | `auth`, `contrasenas`, `redis` |
+| Validación y sanitización | `validacion`, `sanitizacion`, `sanitizacion.integracion` (inyección SQL contra la BD real) |
+| La cadena completa y las caídas | `cadena-middlewares`, `bd-caida`, `redis`, `redis-caido`, `app` |
+| Casos borde de la revisión final | Los archivos `*.revision*`: concurrencia real (doble clic, dos operadores, cancelar contra cambiar de estado), sesiones con Redis real que se cae a la mitad, errores reales de la BD, tokens raros y entradas maliciosas |
+
+Antes de entregar se hizo una revisión completa de esta parte: se corrió toda la suite contra la BD real, se revisó el código buscando fallas y se comparó cada documento con el código. Encontró los problemas de las primeras filas de la sección 5; cada uno quedó con una prueba que fallaba antes de corregirlo.
+
+Las pruebas de la sección 9 del proyecto que tocan esta parte son la 9.2 (persistencia tras reiniciar el servidor) y la 9.5 (validaciones, con Harim); sus resultados se anotan aparte.
+
+## 5. Problemas encontrados y soluciones
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Un texto de 11 KB, sin iniciar sesión, trababa el servidor unos 17 s (ReDoS) | La búsqueda de comentarios HTML sin cerrar recorría el resto del texto desde cada `<!--`, y la limpieza daba una vuelta por cada etiqueta anidada | Un comentario sin cerrar llega hasta el final del texto (como en el navegador) y la limpieza tiene un tope de 5 vueltas: ahora tarda menos de 1 ms |
+| Con Redis apagado, las peticiones con sesión se quedaban colgadas sin responder | El cliente de Redis reintenta conectarse para siempre y guarda los comandos en una cola | La primera conexión se rinde al primer fallo y los comandos fallan al momento sin conexión: responde `500` y se recupera solo cuando Redis vuelve |
+| La limpieza partía emojis como 🧑‍🦽 en dos | Quitaba el carácter invisible que une los emojis compuestos | Se conserva cuando está entre dos emojis |
+| El id de una sesión servía en un token con otro usuario | Solo se revisaba que la sesión existiera | La sesión se compara con el usuario del token |
+| Buscar `%` o `_` devolvía reportes que no coincidían | Prisma no escapa los comodines de `LIKE` | Se escapan antes de consultar (`escaparLike`) y hay una prueba contra la BD real |
+| Con la BD caída, cada petición tardaba unos 20 s en fallar | El adaptador espera 10 s por una conexión y Prisma reintenta una vez | `acquireTimeout` de 3 s: ahora falla en unos 6 s |
+| MySQL no dejaba crear el `CHECK` del historial | No permite un `CHECK` sobre columnas con `ON UPDATE CASCADE` | Las llaves de estados del historial pasaron a `ON UPDATE RESTRICT`; el id de un estado nunca cambia |
+| Dos peticiones al mismo tiempo podían abrir dos conexiones a Redis | Se guardaba el cliente después de conectar, y mientras tanto otra petición creaba otro | Se guarda la promesa de la conexión; si falla, se descarta para reintentar (lo encontró Santos al revisar) |
+| La paginación repetía o saltaba reportes | Las fechas se guardan al segundo y dos reportes del mismo segundo no tenían orden fijo | Se ordena por fecha y luego por id |
+| Al cargar `waypoint.sql` los `CHECK` con acentos quedaban distintos | El cliente de MySQL leía el archivo en otra codificación | El script empieza con `SET NAMES utf8mb4` |
+| `npm install prisma` instalaba una versión de prueba de Prisma 8 | `npm` toma la etiqueta más reciente | Se fijó `7.10.1` en `package.json` |
+| En la computadora de un integrante el puerto 3306 ya estaba ocupado | Otro MySQL de otro proyecto | El puerto se cambia con `DB_PORT` en el `.env`, sin tocar `docker-compose.yml` |
