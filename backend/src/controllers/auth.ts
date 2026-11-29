@@ -7,6 +7,7 @@ import { extraerToken } from "../auth/middleware";
 import { crearAlmacenRedis } from "../auth/sesiones";
 import { cerrarSesion, emitirToken } from "../auth/token";
 import {
+  actualizarUsuario,
   buscarUsuarioPorCorreo,
   CorreoDuplicadoError,
   crearUsuario,
@@ -78,4 +79,29 @@ export async function cerrarSesionActual(req: Request, res: Response) {
   const token = extraerToken(req);
   if (token) await cerrarSesion(await almacenSesiones(), token);
   res.status(204).end();
+}
+
+// PUT /auth/usuario. esquemas.actualizarUsuario ya revisó que venga el nombre, la contraseña nueva o ambos
+export async function actualizarPerfil(req: Request, res: Response) {
+  const { nombre_usuario, contrasena_actual, contrasena_nueva } = req.body as Partial<Record<string, string>>;
+  const sesion = req.usuario!;
+  const cambios: { nombre?: string; contrasenaHash?: string } = {};
+
+  if (nombre_usuario !== undefined) cambios.nombre = nombre_usuario;
+
+  if (contrasena_nueva !== undefined) {
+    // req.usuario no trae el hash asi que se busca por correo, ya que es la única función que lo devuelve
+    const conHash = await buscarUsuarioPorCorreo(sesion.correoUsuario);
+    if (!conHash) return enviarError(res, 401, "NO_AUTENTICADO", "Inicia sesión para continuar");
+    // 422 y no 401, para que la app no lo confunda con una sesión vencida lo tome del contrato de la API
+    if (!(await verificarContrasena(contrasena_actual!, conHash.contrasenaUsuario))) {
+      return enviarError(res, 422, "CONTRASENA_INCORRECTA", "La contraseña actual no es correcta");
+    }
+    cambios.contrasenaHash = await hashearContrasena(contrasena_nueva);
+  }
+
+  const usuario = await actualizarUsuario(sesion.idUsuario, cambios);
+  // La cuenta se borró mientras la sesión seguía abierta
+  if (!usuario) return enviarError(res, 401, "NO_AUTENTICADO", "Inicia sesión para continuar");
+  res.json({ usuario: usuarioRespuesta(usuario) });
 }

@@ -8,6 +8,7 @@ import { CorreoDuplicadoError, type UsuarioConHash, type UsuarioPublico } from "
 
 const bd = vi.hoisted(() => ({ crearUsuario: vi.fn(), buscarUsuarioPorCorreo: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
+  actualizarUsuario: vi.fn(),
 }));
 
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
@@ -15,6 +16,7 @@ vi.mock("../src/db/usuarios", async (importOriginal) => ({
   crearUsuario: bd.crearUsuario,
   buscarUsuarioPorCorreo: bd.buscarUsuarioPorCorreo,
   buscarUsuarioPorId: bd.buscarUsuarioPorId,
+  actualizarUsuario: bd.actualizarUsuario,
 }));
 // La comparación real, pero espiada para ver contra qué hash se compara
 vi.mock("../src/auth/contrasenas", async (importOriginal) => {
@@ -54,6 +56,7 @@ beforeEach(() => {
   bd.crearUsuario.mockReset();
   bd.buscarUsuarioPorCorreo.mockReset();
   bd.buscarUsuarioPorId.mockReset();
+  bd.actualizarUsuario.mockReset();
   vi.mocked(verificarContrasena).mockClear();
 });
 
@@ -294,5 +297,112 @@ describe("POST /auth/logout", () => {
 
     expect(res.status).toBe(204);
     expect(almacen.tamano()).toBe(1);
+  });
+});
+
+describe("PUT /auth/usuario", () => {
+  const actual = "una-contraseña-segura";
+  const nueva = "otra-contraseña-segura";
+  let anaConHash: UsuarioConHash;
+  let autorizacion: Record<string, string>;
+
+  beforeAll(async () => {
+    anaConHash = { ...ana, contrasenaUsuario: await hashearContrasena(actual) };
+  });
+
+  beforeEach(async () => {
+    bd.buscarUsuarioPorId.mockResolvedValue(ana);
+    bd.buscarUsuarioPorCorreo.mockResolvedValue(anaConHash);
+    // Como la función real: solo cambia el nombre, nunca el correo ni el rol
+    bd.actualizarUsuario.mockImplementation(async (_id: number, cambios: { nombre?: string }) => ({
+      ...ana,
+      nombreUsuario: cambios.nombre ?? ana.nombreUsuario,
+    }));
+    autorizacion = { Authorization: `Bearer ${await emitirToken(almacen, ana.idUsuario)}` };
+  });
+
+  const editar = (cuerpo: object) => request(app).put("/auth/usuario").set(autorizacion).send(cuerpo);
+
+  it("cambia solo el nombre y responde 200 con el usuario actualizado", async () => {
+    const res = await editar({ nombre_usuario: "  Ana María López " });
+
+    expect(res.status).toBe(200);
+    expect(res.body.usuario).toMatchObject({ id_usuario: 5, nombre_usuario: "Ana María López", nombre_rol: "usuario" });
+    expect(bd.actualizarUsuario).toHaveBeenCalledWith(5, { nombre: "Ana María López" });
+    // Sin cambio de contraseña no hace falta el hash
+    expect(bd.buscarUsuarioPorCorreo).not.toHaveBeenCalled();
+  });
+
+  it("cambia la contraseña si la actual es correcta, guardando el hash de la nueva", async () => {
+    const res = await editar({ contrasena_actual: actual, contrasena_nueva: nueva });
+
+    expect(res.status).toBe(200);
+    expect(bd.buscarUsuarioPorCorreo).toHaveBeenCalledWith(ana.correoUsuario);
+    const [id, cambios] = bd.actualizarUsuario.mock.calls[0]!;
+    expect(id).toBe(5);
+    expect(Object.keys(cambios)).toEqual(["contrasenaHash"]);
+    expect(cambios.contrasenaHash).not.toContain(nueva);
+    expect(await verificarContrasena(nueva, cambios.contrasenaHash)).toBe(true);
+    expect(res.text).not.toContain("$2");
+  });
+
+  it("cambia el nombre y la contraseña en la misma petición", async () => {
+    const res = await editar({ nombre_usuario: "Ana María", contrasena_actual: actual, contrasena_nueva: nueva });
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(bd.actualizarUsuario.mock.calls[0]![1]).sort()).toEqual(["contrasenaHash", "nombre"]);
+  });
+
+  it("responde 422 CONTRASENA_INCORRECTA si la contraseña actual no coincide, sin cambiar nada", async () => {
+    const res = await editar({ nombre_usuario: "Ana María", contrasena_actual: "no-es-la-actual", contrasena_nueva: nueva });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({
+      error: { codigo: "CONTRASENA_INCORRECTA", mensaje: "La contraseña actual no es correcta" },
+    });
+    expect(bd.actualizarUsuario).not.toHaveBeenCalled();
+  });
+
+  it("ignora el correo y el rol: llamarse \"operador\" no lo hace operador", async () => {
+    const res = await editar({
+      nombre_usuario: "operador",
+      correo_usuario: "otro@ejemplo.com",
+      nombre_rol: "operador",
+      id_rol: 2,
+    });
+
+    expect(res.status).toBe(200);
+    expect(bd.actualizarUsuario).toHaveBeenCalledWith(5, { nombre: "operador" });
+    expect(res.body.usuario).toMatchObject({ nombre_usuario: "operador", correo_usuario: "ana@ejemplo.com", nombre_rol: "usuario" });
+  });
+
+  it.each([
+    ["no manda ningún cambio", {}, "nombre_usuario"],
+    ["manda la contraseña nueva sin la actual", { contrasena_nueva: nueva }, "contrasena_actual"],
+    ["manda la actual sin la nueva", { contrasena_actual: actual }, "contrasena_nueva"],
+    ["la contraseña nueva es muy corta", { contrasena_actual: actual, contrasena_nueva: "corta" }, "contrasena_nueva"],
+  ])("responde 400 VALIDACION si %s", async (_caso, cuerpo, campo) => {
+    const res = await editar(cuerpo);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos)).toEqual([campo]);
+    expect(bd.actualizarUsuario).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).put("/auth/usuario").send({ nombre_usuario: "Ana María" });
+
+    expect(res.status).toBe(401);
+    expect(bd.actualizarUsuario).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 si la cuenta se borró mientras la sesión seguía abierta", async () => {
+    bd.actualizarUsuario.mockResolvedValue(null);
+
+    const res = await editar({ nombre_usuario: "Ana María" });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
   });
 });
