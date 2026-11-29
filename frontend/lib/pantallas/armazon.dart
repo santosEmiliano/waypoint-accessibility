@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../componentes/dock_flotante.dart';
 import '../componentes/encabezado_web.dart';
+import '../modelos/reporte.dart';
 import '../rutas/destinos.dart';
 import '../servicios/sesion.dart';
 import 'administracion.dart';
+import 'detalle.dart';
 import 'formulario.dart';
 import 'listado.dart';
 import 'perfil.dart';
@@ -70,9 +72,28 @@ class _EstadoArmazon extends State<Armazon> {
     };
   }
 
-  void _abrirFormulario() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const PantallaFormulario()));
+  // El formulario se abre encima de todo, sin el dock. Al enviar, se pasa a
+  // Reportes y se abre el detalle del reporte nuevo.
+  Future<void> _abrirFormulario() async {
+    final nuevo = await Navigator.of(context).push<Reporte>(
+      MaterialPageRoute(
+        builder: (_) => PantallaFormulario(sesion: widget.sesion),
+      ),
+    );
+    if (nuevo == null || !mounted) return;
+
+    final esOperador = widget.sesion.usuario?.esOperador ?? false;
+    final destinos = destinosPara(esOperador ? Rol.operador : Rol.usuario);
+    setState(() {
+      _indice = destinos.indexWhere((d) => d.seccion == Seccion.reportes);
+    });
+    _volverAlInicioDe(Seccion.reportes);
+    _navegador(Seccion.reportes).currentState?.push(
+      MaterialPageRoute(
+        builder: (_) =>
+            PantallaDetalle(sesion: widget.sesion, idReporte: nuevo.id),
+      ),
+    );
   }
 
   void _elegir(Destino destino, int indice) {
