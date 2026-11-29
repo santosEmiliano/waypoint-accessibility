@@ -62,6 +62,18 @@ class _Resumen {
 class _EstadoPantallaPrincipal extends State<PantallaPrincipal> {
   late Future<_Resumen> _carga = _cargar();
 
+  @override
+  void initState() {
+    super.initState();
+    widget.sesion.cambiosReportes.addListener(_recargar);
+  }
+
+  @override
+  void dispose() {
+    widget.sesion.cambiosReportes.removeListener(_recargar);
+    super.dispose();
+  }
+
   Future<_Resumen> _cargar() async {
     final repositorio = widget.sesion.repositorio;
     // Las tres peticiones salen al mismo tiempo. No se traen todos los

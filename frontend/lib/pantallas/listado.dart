@@ -103,6 +103,7 @@ class _EstadoPantallaListado extends State<PantallaListado> {
   void initState() {
     super.initState();
     widget.paradaPedida?.addListener(_atenderParadaPedida);
+    widget.sesion.cambiosReportes.addListener(_alCambiarReportes);
     if (widget.paradaPedida?.value != null) {
       _atenderParadaPedida();
     } else {
@@ -110,9 +111,13 @@ class _EstadoPantallaListado extends State<PantallaListado> {
     }
   }
 
+  // Se creó, editó o canceló un reporte: se vuelve a pedir la lista.
+  void _alCambiarReportes() => _cargar(desdeCero: true);
+
   @override
   void dispose() {
     widget.paradaPedida?.removeListener(_atenderParadaPedida);
+    widget.sesion.cambiosReportes.removeListener(_alCambiarReportes);
     _esperaBusqueda?.cancel();
     _buscador.dispose();
     super.dispose();
