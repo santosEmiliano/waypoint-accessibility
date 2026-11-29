@@ -1,23 +1,63 @@
 {
   "info": {
+    "_postman_id": "581c047a-a3de-4f67-9c8c-5c5d85f62797",
     "name": "Waypoint API",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "49071858",
+    "_collection_link": "https://go.postman.co/collection/49071858-581c047a-a3de-4f67-9c8c-5c5d85f62797?source=collection_link"
   },
   "item": [
     {
       "name": "Peticiones del servidor base",
       "item": [
         {
-          "name": "GetHealth",
+          "name": "GETHealth",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
               "raw": "http://localhost:3000/health",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["health"]
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POSTHealth",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json; charset=latin1"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"a\": 1}",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "health"
+              ]
             }
           },
           "response": []
@@ -30,9 +70,13 @@
             "url": {
               "raw": "http://localhost:3000/cualquier-ruta-que-no-exista-xd",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["cualquier-ruta-que-no-exista-xd"]
+              "path": [
+                "cualquier-ruta-que-no-exista-xd"
+              ]
             }
           },
           "response": []
@@ -54,9 +98,13 @@
             "url": {
               "raw": "http://localhost:3000/health",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["health"]
+              "path": [
+                "health"
+              ]
             }
           },
           "response": []
@@ -74,9 +122,13 @@
             "url": {
               "raw": "http://localhost:3000/health",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["health"]
+              "path": [
+                "health"
+              ]
             }
           },
           "response": []
@@ -94,14 +146,562 @@
             "url": {
               "raw": "http://localhost:3000/health",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["health"]
+              "path": [
+                "health"
+              ]
             }
           },
           "response": []
         }
       ]
+    },
+    {
+      "name": "Peticiones auth",
+      "item": [
+        {
+          "name": "Registro",
+          "item": [
+            {
+              "name": "CrearCuenta - 201",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"nombre_usuario\": \"  Prueba Registro  \",\r\n  \"correo_usuario\": \" Prueba.Registro@Ejemplo.com \",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\",\r\n  \"rol\": \"operador\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/registro",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "registro"
+                  ]
+                },
+                "description": "**Respuesta esperada: 201 con token y usuario**"
+              },
+              "response": []
+            },
+            {
+              "name": "CorreoCreado - 409",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"nombre_usuario\": \"  Prueba Registro  \",\r\n  \"correo_usuario\": \" Prueba.Registro@Ejemplo.com \",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\",\r\n  \"rol\": \"operador\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/registro",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "registro"
+                  ]
+                },
+                "description": "Para hacer este, lo que se debe de hacer es registrar un correo y luego nuevamente mandar la petición para que marque que el correo ya fue creado.\n\n**Respuesta esperada: 409 con CORREO_REGISTRADO**"
+              },
+              "response": []
+            },
+            {
+              "name": "DatosInvalidos - 400",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"correo_usuario\": \"no-es-correo\",\r\n  \"contrasena_usuario\": \"corta\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/registro",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "registro"
+                  ]
+                },
+                "description": "**Respuesta esperada: 400 con VALIDACION**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "item": [
+            {
+              "name": "LoginCorrecto - 200",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"correo_usuario\": \"prueba.registro@ejemplo.com\",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Debe de usar las credenciales de un usuario que este dentro de la base de datos.\n\n**Respuesta esperada: 200 con token y usuario, sin contraseña.**\n\nUsar esta misma peticion para el Rate Limit con diferente contraseña"
+              },
+              "response": []
+            },
+            {
+              "name": "ContraseñaIncorrecta - 401",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"correo_usuario\": \"prueba.registro@ejemplo.com\",\r\n  \"contrasena_usuario\": \"otra-constrasena\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "**Respuesta esperada: 401 con CREDENCIALES_INVALIDAS**"
+              },
+              "response": []
+            },
+            {
+              "name": "CorreoNoExiste - 401",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"correo_usuario\": \"noexiste@ejemplo.com\",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "**Respuesta esperada: 401 con CREDENCIALES_INVALIDAS**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Usuario",
+          "item": [
+            {
+              "name": "UsuarioSesion - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "Para utilizar esta peticion, primero tiene que logearse desde la peticion de \"LoginCorrecto - 200\"\n\ny copiar el token sin comillas, después dar clic en la carpeta Peticiones auth → pestaña Authorization → Auth Type: Bearer Token → pegar el token. Esto para mas rapido pero si no se puede poner desde Authorization de la misma peticion (Si se hace esto, se tiene que poner en cada peticion que ocupe el token).\n\n**Respuesta esperada: 200 con { \"usuario\": { ... } }: el usuario de la sesión con su nombre_rol, sin token ni contraseña.**\n\nSi responde 401, el token ya no sirve. Vuelve a iniciar sesión y pega el token nuevo en la carpeta."
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioTrasLogOut - 401",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "Corre esta petición despues de correrl apeticion de \"CerrarSesion - 204\", con el mismo token (sin volver a iniciar sesión). Demuestra que el logout invalida el token en el backend aunque no haya vencido.\n\n**Respuesta esperada: 401 NO_AUTENTICADO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "En este en la misma parte de Authorization que en el \"UsuarioSesion - 200\" poner en No Auth.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "LogOut",
+          "item": [
+            {
+              "name": "CerrarSesion - 204",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/auth/logout",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "description": "Usa el token de la carpeta si no sabes cual token, ve la documentacion de la peticion de \"UsuarioSesion - 200\".\n\nDespués de esta peticion el token deja de servir, asi que si se quiere volver a usar la de \"UsuarioSesion - 200\" hay que cambiar el token de la carpeta.\n\n**Respuesta esperada: 401 NO_AUTENTICADO**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "EditarPerfil",
+          "item": [
+            {
+              "name": "EditarNombre - 200",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre_usuario\": \"Prueba Editada\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "Se necesita un token activo en la carpeta asi que seguir los pasos de \"UsuarioSesion - 200\"\n\n**Respuesta esperada: 200 con { \"usuario\": {...} } y nombre_usuario: \"Prueba Editada\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "IgnoraRolYCorreo - 200",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre_usuario\": \"operador\",\n  \"nombre_rol\": \"operador\",\n  \"correo_usuario\": \"otro@ejemplo.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "No deja cambiar el rol y el correo, que no se pueden editar.\n\nSe necesita lo mismo que en la de \"EditarNombre - 200\"\n\n**Respuesta esperada: 200. nombre_usuario cambia a \"operador\", pero nombre_rol sigue en \"usuario\" y correo_usuario no cambia ya que el backend ignora esos campos.**"
+              },
+              "response": []
+            },
+            {
+              "name": "ContrasenaIncorrecta - 422",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contrasena_actual\": \"no-es-la-actual\",\n  \"contrasena_nueva\": \"contrasena-segura-2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "**Respuesta esperada: 422 con CONTRASENA_INCORRECTA**\n\nEs 422 y no 401 a propósito ya que así la app no lo confunde con una sesión vencida y no manda al usuario al login"
+              },
+              "response": []
+            },
+            {
+              "name": "SinCambios - 400",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "Manda la peticion con el JSON vacio\n\n**Respuesta esperada: 400 con VALIDACION y en campos: nombre_usuario: \"Manda el nombre o la contraseña nueva\"**"
+              },
+              "response": []
+            },
+            {
+              "name": "CambiarContrasena - 200",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contrasena_actual\": \"contrasena-segura-1\",\n  \"contrasena_nueva\": \"contrasena-segura-2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/usuario",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "usuario"
+                  ]
+                },
+                "description": "**Respuesta esperada: 200 con { \"usuario\": { ... } }, sin ninguna contraseña.**"
+              },
+              "response": []
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "bearer"
+      }
+    },
+    {
+      "name": "Peticiones catalogos",
+      "item": [
+        {
+          "name": "Categorias - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/categorias",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "categorias"
+              ]
+            },
+            "description": "Se tiene que iniciar sesion con \"LoginCorrecto - 200\" copiar el token y ponerlo en Authorization como lo hicimos con las peticiones de auth, para no tener que ponerlo de uno por uno. Además, esta petición debe tener Authorization en Inherit auth from parent.\n\n**Respuesta esperada: 200 con { \"categorias\": \\[ { \"id_categoria\", \"nombre_categoria\" }, ... \\] }, ordenadas por id.**"
+          },
+          "response": []
+        },
+        {
+          "name": "CategoriasSinToken - 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/categorias",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "categorias"
+              ]
+            },
+            "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\": los catálogos solo se pueden consultar con sesión iniciada.**"
+          },
+          "response": []
+        },
+        {
+          "name": "Estados - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/estados",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "estados"
+              ]
+            },
+            "description": "Esta peticion tiene que cumplir con lo mismo que \"Categorias - 200\" para que de esta manera se pueda hacer la consulta.\n\n**Respuesta esperada: 200 con { \"estados\": \\[ { \"id_estado\", \"nombre_estado\", \"orden_estado\" }, ... \\] } en orden.**\n\nLa app usa orden_estado para pintar el recorrido y saber cuál es el siguiente estado."
+          },
+          "response": []
+        },
+        {
+          "name": "EstadosSinToken - 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/estados",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "estados"
+              ]
+            },
+            "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\": los catálogos solo se pueden consultar con sesión iniciada.**"
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer"
+      }
     }
   ]
 }

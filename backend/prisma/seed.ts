@@ -2,6 +2,7 @@
 // Es idempotente: se puede correr las veces que sea sin duplicar nada (upsert por nombre o correo).
 // Se corre con `npm run db:seed` desde backend/.
 import bcrypt from "bcryptjs";
+import { validarContrasena } from "../src/auth/contrasenas";
 import { prisma } from "../src/db/prisma";
 
 const ROLES = ["usuario", "operador"];
@@ -26,6 +27,8 @@ const ESTADOS = [
 ];
 
 const RONDAS_BCRYPT = 12;
+// Tope de la transacción de la semilla (ver el comentario al final de main)
+const TIEMPO_TRANSACCION_MS = 60_000;
 
 function leerOperador() {
   const correo = process.env.SEED_OPERADOR_CORREO?.trim().toLowerCase();
@@ -33,8 +36,11 @@ function leerOperador() {
   if (!correo || !contrasena) {
     throw new Error("Faltan SEED_OPERADOR_CORREO o SEED_OPERADOR_CONTRASENA en el .env");
   }
-  if (contrasena.length < 8) {
-    throw new Error("SEED_OPERADOR_CONTRASENA debe tener al menos 8 caracteres");
+  // Las mismas reglas que al registrarse: mínimo 8 caracteres y máximo 72 bytes. bcrypt ignora lo que
+  // pase de 72 bytes, así que una contraseña más larga se guardaría recortada sin avisar.
+  const error = validarContrasena(contrasena);
+  if (error) {
+    throw new Error(`SEED_OPERADOR_CONTRASENA no es válida: ${error}`);
   }
   return { correo, contrasena };
 }
@@ -78,7 +84,9 @@ async function main() {
         idRol: rolOperador.idRol,
       },
     });
-  });
+    // En el servidor la semilla se corre por un túnel SSH y cada consulta tarda lo que tarda la red:
+    // con los 5 s por defecto de Prisma, la transacción vencía antes de terminar
+  }, { timeout: TIEMPO_TRANSACCION_MS });
 
   const [roles, categorias, estados, operadores] = await Promise.all([
     prisma.rol.count(),

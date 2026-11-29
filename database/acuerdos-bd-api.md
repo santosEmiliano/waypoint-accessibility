@@ -43,7 +43,7 @@ Así la API no necesita una lista fija de transiciones permitidas, y la regla fu
 
 ## Reportes
 
-- `id_operador` es `NULL` mientras nadie toma el reporte. Para asignar sin que dos operadores choquen: `UPDATE ... WHERE id_operador IS NULL`; si afecta 0 filas, responder `409`.
+- `id_operador` es `NULL` mientras nadie toma el reporte. Para asignar sin que dos operadores choquen: `UPDATE ... WHERE id_operador IS NULL` (lo hace `asignarReporte`). Si afecta 0 filas no siempre es un choque: la API consulta el reporte para responder `404` si no existe, `422` si está cancelado o Resuelto, `200` si ya era del mismo operador y `409` si lo tiene otro (`docs/db-functions.md`).
 - `id_estado` no tiene valor por defecto: al crear un reporte se usa el estado con `orden_estado = 1`.
 - Latitud y longitud son opcionales (pueden ir `NULL` si no hay permiso de GPS); `ubicacion_reporte` (texto) es obligatorio.
 - Cancelar = `cancelado_reporte = 1`. Los reportes nunca se borran.
@@ -52,13 +52,13 @@ Así la API no necesita una lista fija de transiciones permitidas, y la regla fu
 ## Evidencias
 
 - `tipo_evidencia` es un `ENUM('reporte','atencion')`: la BD rechaza cualquier otro valor.
-- En la BD solo se guarda `ruta_evidencia` (el nombre del archivo en `uploads/`), no la imagen.
+- En la BD solo se guarda `ruta_evidencia`, la ruta pública del archivo (por ejemplo `/uploads/<uuid>.jpg`), no la imagen.
 - **El nombre del archivo lo genera el servidor (por ejemplo, un UUID).** Nunca usar el nombre que manda el cliente, para evitar *path traversal* (`../../archivo`).
 
 ## Acciones correctivas
 
 - `POST /reportes/:id/acciones` **no tiene tabla propia: se guarda en `historial`**, igual que los cambios de estado. Así `GET /reportes/:id/historial` muestra la línea de tiempo completa con una sola consulta.
-- *Pendiente:* las columnas exactas de `historial` se definen en el ERD v1.
+- Cada acción es un renglón con `tipo_historial = 'accion_correctiva'`, sin estados y con la descripción obligatoria (la BD la rechaza vacía).
 
 ## Catálogos
 

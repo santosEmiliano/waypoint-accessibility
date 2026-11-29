@@ -13,6 +13,12 @@ describe('GET /health', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ estado: 'ok' });
   });
+
+  it('no dice qué servidor responde (sin X-Powered-By)', async () => {
+    const res = await request(app).get('/health');
+
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
 });
 
 describe('Errores', () => {
@@ -33,6 +39,15 @@ describe('Errores', () => {
     expect(res.body.error.codigo).toBe('VALIDACION');
   });
 
+  it('pasa el cuerpo por la sanitización antes de las rutas: un JSON muy anidado responde 400', async () => {
+    const res = await request(app)
+      .post('/health')
+      .send({ a: { b: { c: { d: { e: { f: 'demasiado hondo' } } } } } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe('VALIDACION');
+  });
+
   it('responde 400 VALIDACION si el JSON pasa de 20 KB', async () => {
     const res = await request(app)
       .post('/health')
@@ -40,6 +55,18 @@ describe('Errores', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.codigo).toBe('VALIDACION');
+  });
+
+  // Errores que causa la petición y que antes salían como 500 ERROR_INTERNO
+  it.each([
+    ['un charset que no es UTF-8', { 'Content-Type': 'application/json; charset=latin1' }, '{"a":1}', 'El cuerpo debe estar en UTF-8'],
+    ['un Content-Encoding desconocido', { 'Content-Type': 'application/json', 'Content-Encoding': 'raro' }, '{"a":1}', 'La compresión del cuerpo no es compatible'],
+    ['un cuerpo gzip corrupto', { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, 'no es gzip', 'El cuerpo comprimido está dañado'],
+  ])('responde 400 VALIDACION con %s, no 500', async (_caso, encabezados, cuerpo, mensaje) => {
+    const res = await request(app).post('/health').set(encabezados).send(cuerpo);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: { codigo: 'VALIDACION', mensaje } });
   });
 });
 
