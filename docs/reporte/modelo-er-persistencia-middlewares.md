@@ -132,3 +132,64 @@ En desarrollo, `docker compose up -d` levanta MySQL y Redis. En el servidor se u
 La conexión desde el backend tiene dos ajustes que salieron de las pruebas: si la BD se cae, una consulta falla en unos 6 segundos en vez de 20 (`acquireTimeout` de 3 s), y el intercambio de llave que pide MySQL 8 solo se permite contra la BD del mismo servidor; contra una BD remota se exige TLS para no exponer la contraseña.
 
 Detalle: `docs/db-functions.md`, `docs/despliegue-bd.md` y `docs/acceso-servidor.md`.
+
+## 3. Middlewares
+
+### 3.1 La cadena de una petición
+
+Cada petición pasa por los middlewares en este orden antes de llegar al controlador:
+
+```
+express.json  →  sanitizar  →  autenticar  →  requerirRol  →  validar  →  controlador
+ lee el JSON     limpia el     revisa el      revisa el      revisa los
+                 texto         token          permiso        campos
+```
+
+El orden importa: primero se pide sesión y luego se revisa el cuerpo, para no revelar a alguien sin sesión qué campos valida cada ruta. Un usuario sin sesión recibe `401`, un usuario sin permiso `403`, y solo quien tiene permiso ve los errores de validación (`400`).
+
+### 3.2 Autenticación
+
+**Contraseñas.** Se guardan con bcrypt de 12 rondas; la BD nunca ve la contraseña real y la API nunca devuelve el hash. Se pide un mínimo de 8 caracteres y un máximo de 72 bytes, porque bcrypt ignora lo que pase de 72 (y una letra con acento ocupa más de un byte). Cuando alguien intenta entrar con un correo que no existe, se compara contra un hash falso para que la respuesta tarde lo mismo y no revele qué correos están registrados.
+
+**Token y sesión.** Al iniciar sesión se firma un JWT (HS256, 8 horas) que solo lleva el id del usuario y el id de la sesión. Cada token tiene una sesión en Redis (`sesion:<id>`) que Redis borra sola cuando el token vence. **Un token solo sirve mientras su sesión exista**: al cerrar sesión se borra y el token deja de funcionar aunque no haya vencido. La sesión guarda el id de su usuario y se compara con el del token, para que el id de una sesión no sirva en un token de otra persona.
+
+| Opción | Problema | Decisión |
+|---|---|---|
+| JWT sin estado | El logout no puede invalidar el token: sigue sirviendo hasta que vence | Descartada |
+| Lista negra de tokens cerrados | Si Redis pierde sus datos, los tokens cerrados vuelven a servir: falla de forma insegura | Descartada |
+| **Lista blanca de sesiones activas** | Si Redis pierde sus datos, todos vuelven a iniciar sesión: falla de forma segura | **Elegida** |
+
+**El rol no va en el token.** Se lee de la BD en cada petición. Si a alguien le quitan el rol de operador, pierde el acceso al instante, sin esperar a que venza su token. El secreto de firma debe tener al menos 16 caracteres (32 en el servidor, donde además no se acepta el valor de ejemplo del repositorio): si falta o es corto, el servidor se niega a firmar en vez de usar un secreto débil. También se rechazan los tokens con el algoritmo `none`.
+
+### 3.3 Roles
+
+`requerirRol("operador")` (o su atajo `soloOperador`) va después de `autenticar` en las rutas de administración: asignar, cambiar de estado y registrar acciones correctivas. Si alguien lo pone sin `autenticar`, responde `401` y no deja pasar, para que un error al armar una ruta no la deje abierta. En las rutas de un usuario ("mis reportes") el id sale de la sesión, nunca de lo que mande la app: nadie puede ver ni cancelar reportes ajenos cambiando un número.
+
+### 3.4 Validación
+
+Cada ruta declara un **esquema** con sus campos (`backend/src/middlewares/esquemas.ts`) y `validar(esquema)` lo aplica:
+
+- **Junta todos los errores** y responde una sola vez (`400 VALIDACION`, con un mensaje por campo), para que la app marque todos los campos malos de un formulario a la vez.
+- **Descarta lo que no está en el esquema.** Si alguien manda `"nombre_rol": "operador"` al registrarse, o `id_estado` al crear un reporte, el campo no llega al controlador.
+- **Convierte los tipos:** el `:id` de la URL llega como texto y sale como número. El máximo de cada número es el de su columna, para que un id enorme dé `400` y no un error de la BD.
+- **Cuenta los largos como MySQL:** un emoji cuenta como 1 carácter (en JavaScript cuenta como 2), para que el límite de la API coincida con el de la columna.
+
+La validación revisa el **formato**. Lo que necesita la BD (que la categoría exista, que el cambio de estado sea el siguiente) lo revisa la API después.
+
+### 3.5 Sanitización
+
+`sanitizar` limpia el cuerpo de todas las peticiones antes de las rutas: quita etiquetas HTML (para que nadie guarde código que otra pantalla pueda ejecutar), caracteres de control e invisibles (que pueden disfrazar un texto, como `archivo‮gnp.exe`), las llaves `__proto__` y `constructor` (que cambiarían el comportamiento de todos los objetos del servidor) y los JSON con más de 5 niveles. No toca las contraseñas, porque limpiarlas cambiaría la que eligió la persona, ni el carácter invisible que une los emojis compuestos: en una app de accesibilidad, 🧑‍🦽 (persona en silla de ruedas) no debe partirse en dos.
+
+Como corre antes de pedir sesión, la limpieza también tiene que ser rápida con un texto hecho para trabarla. Se repite para atrapar etiquetas escondidas dentro de otras (`<scr<b>ipt>`), pero con un tope de vueltas (sección 5).
+
+**La sanitización no es la defensa contra la inyección SQL.** La defensa es que todas las consultas pasan por Prisma, que manda los valores aparte del SQL: un texto como `'; DROP TABLE reportes; --` se guarda como texto y nunca se ejecuta. Las funciones de Prisma que aceptan SQL armado a mano (`$queryRawUnsafe` y `$executeRawUnsafe`) están prohibidas, y una prueba revisa el código y falla si aparecen.
+
+### 3.6 Si la BD o Redis se caen
+
+| Caso | Respuesta | Por qué |
+|---|---|---|
+| Redis no responde al revisar la sesión | `500` en unos 2 s como máximo, no `401` | Una caída no debe cerrar la sesión de nadie, y la petición no debe quedarse esperando |
+| La BD no responde | `500` en unos 6 s | El detalle va a la consola del servidor, nunca a la respuesta |
+| La BD o Redis vuelven | La misma sesión sigue funcionando | No hay que volver a iniciar sesión |
+
+Detalle: `docs/autenticacion.md`, `docs/validacion-sanitizacion.md` y `docs/pruebas-middlewares.md`.
