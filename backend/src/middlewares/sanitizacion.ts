@@ -15,8 +15,17 @@ const LLAVES_PELIGROSAS = new Set(["__proto__", "constructor", "prototype"]);
 // Caracteres de control (el byte nulo, el escape de terminal, etc.), salvo el tabulador y los saltos de línea
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 // Caracteres invisibles: de ancho cero y los que invierten la dirección del texto (pueden disfrazar
-// un texto para que se lea distinto de lo que dice)
-const INVISIBLES = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+// un texto para que se lea distinto de lo que dice), incluida la marca árabe ALM (U+061C).
+// No incluye U+200D (ZWJ): ese une los emojis compuestos y se trata aparte.
+const INVISIBLES = /[\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+// El ZWJ (U+200D) se conserva solo entre dos emojis, como en "persona en silla de ruedas" (U+1F9D1 U+200D U+1F9BD).
+// Entre el primer emoji y el ZWJ puede ir un tono de piel o el selector de emoji (U+FE0F).
+const ZWJ_SUELTO = /(?<!\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\uFE0F]?)\u200D|\u200D(?!\p{Extended_Pictographic})/gu;
+// Caracteres de etiqueta (U+E0000 a U+E007F): no se ven y sirven para esconder texto. Solo tienen uso
+// legítimo dentro de una bandera de región, como la de Escocia (U+1F3F4 + etiquetas + U+E007F), que se conserva.
+const ETIQUETAS_UNICODE = /(\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F})|[\u{E0000}-\u{E007F}]/gu;
+// Separadores de línea y de párrafo de Unicode: se tratan como un salto de línea normal
+const SALTOS = /\r\n?|[\u2028\u2029]/g;
 // Etiquetas HTML: un "<" seguido de una letra o de "/letra", hasta el ">". Así "rampa < 2 m" no se toca
 const ETIQUETA_HTML = /<\/?[a-zA-Z][^<>]*>/g;
 // Un comentario HTML, que puede esconder etiquetas. Si no se cierra, llega hasta el final del texto
@@ -34,7 +43,13 @@ export type OpcionesLimpieza = {
 
 // Limpia un texto. Es idempotente: limpiarlo dos veces da lo mismo que una.
 export function limpiarTexto(texto: string, { multilinea = true }: OpcionesLimpieza = {}): string {
-  let limpio = texto.normalize("NFC").replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(INVISIBLES, "");
+  let limpio = texto
+    .normalize("NFC")
+    .replace(SALTOS, "\n")
+    .replace(CONTROL, "")
+    .replace(INVISIBLES, "")
+    .replace(ZWJ_SUELTO, "")
+    .replace(ETIQUETAS_UNICODE, (_etiqueta, bandera?: string) => bandera ?? "");
 
   // Se repite porque quitar una etiqueta puede juntar los pedazos de otra: "<scr<b>ipt>".
   // Con un tope: cientos de etiquetas anidadas a propósito harían cientos de vueltas sobre todo el texto.
@@ -48,7 +63,9 @@ export function limpiarTexto(texto: string, { multilinea = true }: OpcionesLimpi
   }
 
   if (!multilinea) limpio = limpio.replace(/[\n\t]+/g, " ");
-  return limpio;
+  // Otra vez NFC: si lo que se quitó separaba una letra de su acento ("e", invisible, "´"), aquí se
+  // vuelven a unir. Sin esto, limpiar dos veces no daba lo mismo que una.
+  return limpio.normalize("NFC");
 }
 
 // Las contraseñas no se limpian: quitarles caracteres cambiaría la contraseña que eligió la persona
@@ -77,7 +94,10 @@ export function sanitizarValor(valor: unknown, profundidad = 0): unknown {
   const limpio: Record<string, unknown> = {};
   for (const [llave, contenido] of Object.entries(valor)) {
     if (LLAVES_PELIGROSAS.has(llave)) continue;
-    limpio[llave] = esContrasena(llave) ? contenido : sanitizarValor(contenido, profundidad + 1);
+    // Solo se deja tal cual si es texto: un objeto en un campo de contraseña se revisa como todo lo
+    // demás (profundidad y llaves peligrosas)
+    const esTextoDeContrasena = esContrasena(llave) && typeof contenido === "string";
+    limpio[llave] = esTextoDeContrasena ? contenido : sanitizarValor(contenido, profundidad + 1);
   }
   return limpio;
 }
@@ -91,7 +111,8 @@ export function sanitizar(req: Request, res: Response, next: NextFunction) {
     req.body = sanitizarValor(req.body);
   } catch (error) {
     if (error instanceof JsonDemasiadoProfundoError) {
-      return enviarError(res, 400, "VALIDACION", error.message);
+      // Con `campos` (vacío) como cualquier otro 400 VALIDACION del contrato
+      return res.status(400).json({ error: { codigo: "VALIDACION", mensaje: error.message, campos: {} } });
     }
     throw error;
   }
