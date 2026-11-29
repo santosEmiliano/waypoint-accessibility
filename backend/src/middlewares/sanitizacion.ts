@@ -4,7 +4,6 @@
 // es que todas las consultas pasan por Prisma, que manda los valores aparte del SQL. Esto quita lo
 // que nunca debería venir en un texto escrito por una persona.
 import type { NextFunction, Request, Response } from "express";
-import { enviarError } from "../errores";
 
 // Más niveles que esto en el JSON no tienen sentido en esta API y solo servirían para gastar CPU
 export const PROFUNDIDAD_MAXIMA = 5;
