@@ -608,6 +608,100 @@
       "auth": {
         "type": "bearer"
       }
+    },
+    {
+      "name": "Peticiones catalogos",
+      "item": [
+        {
+          "name": "Categorias - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/categorias",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "categorias"
+              ]
+            },
+            "description": "Se tiene que iniciar sesion con \"LoginCorrecto - 200\" copiar el token y ponerlo en Authorization como lo hicimos con las peticiones de auth, para no tener que ponerlo de uno por uno. Además, esta petición debe tener Authorization en Inherit auth from parent.\n\n**Respuesta esperada: 200 con { \"categorias\": \\[ { \"id_categoria\", \"nombre_categoria\" }, ... \\] }, ordenadas por id.**"
+          },
+          "response": []
+        },
+        {
+          "name": "CategoriasSinToken - 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/categorias",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "categorias"
+              ]
+            },
+            "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\": los catálogos solo se pueden consultar con sesión iniciada.**"
+          },
+          "response": []
+        },
+        {
+          "name": "Estados - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/estados",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "estados"
+              ]
+            },
+            "description": "Esta peticion tiene que cumplir con lo mismo que \"Categorias - 200\" para que de esta manera se pueda hacer la consulta.\n\n**Respuesta esperada: 200 con { \"estados\": \\[ { \"id_estado\", \"nombre_estado\", \"orden_estado\" }, ... \\] } en orden.**\n\nLa app usa orden_estado para pintar el recorrido y saber cuál es el siguiente estado."
+          },
+          "response": []
+        },
+        {
+          "name": "EstadosSinToken - 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/estados",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "estados"
+              ]
+            },
+            "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\": los catálogos solo se pueden consultar con sesión iniciada.**"
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer"
+      }
     }
   ]
 }
