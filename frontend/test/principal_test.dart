@@ -113,6 +113,20 @@ void main() {
 
     expect(find.text('Mis reportes'), findsOneWidget);
     expect(find.text('Parada: En análisis'), findsOneWidget);
+
+    // La hoja de filtros también la muestra elegida.
+    await tester.tap(find.bySemanticsLabel('Filtrar reportes'));
+    await tester.pumpAndSettle();
+    final opcion = find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.bySemanticsLabel('En análisis'),
+        )
+        .first;
+    expect(
+      tester.getSemantics(opcion).flagsCollection.isSelected.toBoolOrNull(),
+      isTrue,
+    );
   });
 
   testWidgets('el botón de reportar abre el formulario', (tester) async {
@@ -130,7 +144,7 @@ void main() {
     await tester.tap(find.text(DatosEjemplo.reportes()[1].titulo));
     await tester.pumpAndSettle();
 
-    expect(find.text('Detalle del reporte'), findsOneWidget);
+    expect(find.text('Recorrido'), findsOneWidget);
   });
 
   testWidgets('sin reportes invita a reportar el primero', (tester) async {

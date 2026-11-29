@@ -30,6 +30,16 @@ class _EstadoArmazon extends State<Armazon> {
   // Inicio deja aquí la parada que se tocó y el listado se filtra por ella.
   final _paradaPedida = ValueNotifier<int?>(null);
 
+  final _navegadores = <Seccion, GlobalKey<NavigatorState>>{};
+
+  GlobalKey<NavigatorState> _navegador(Seccion seccion) =>
+      _navegadores.putIfAbsent(seccion, GlobalKey<NavigatorState>.new);
+
+  // Cierra lo que se haya abierto encima de la sección.
+  void _volverAlInicioDe(Seccion seccion) {
+    _navegador(seccion).currentState?.popUntil((ruta) => ruta.isFirst);
+  }
+
   @override
   void dispose() {
     _paradaPedida.dispose();
@@ -42,6 +52,7 @@ class _EstadoArmazon extends State<Armazon> {
         sesion: widget.sesion,
         alVerParada: (idEstado) {
           _paradaPedida.value = idEstado;
+          _volverAlInicioDe(Seccion.reportes);
           setState(() {
             _indice = destinos.indexWhere((d) => d.seccion == Seccion.reportes);
           });
@@ -69,7 +80,27 @@ class _EstadoArmazon extends State<Armazon> {
       _abrirFormulario();
       return;
     }
+    // Tocar la sección en la que ya se está regresa a su pantalla principal.
+    if (indice == _indice) _volverAlInicioDe(destino.seccion);
     setState(() => _indice = indice);
+  }
+
+  Widget _seccion(Destino destino, List<Destino> destinos, bool visible) {
+    final pagina = _pagina(destino.seccion, destinos);
+    // El perfil no abre nada encima y al salir reemplaza toda la app, así
+    // que usa el navegador principal.
+    if (destino.esAccion || destino.seccion == Seccion.perfil) return pagina;
+    final llave = _navegador(destino.seccion);
+    // El botón de atrás propio del sistema cierra primero lo abierto en la sección
+    // visible.
+    return NavigatorPopHandler(
+      enabled: visible,
+      onPopWithResult: (_) => llave.currentState?.maybePop(),
+      child: Navigator(
+        key: llave,
+        onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => pagina),
+      ),
+    );
   }
 
   @override
@@ -82,7 +113,10 @@ class _EstadoArmazon extends State<Armazon> {
     // IndexedStack deja cada sección cargada al cambiar de una a otra.
     final contenido = IndexedStack(
       index: _indice,
-      children: [for (final d in destinos) _pagina(d.seccion, destinos)],
+      children: [
+        for (var i = 0; i < destinos.length; i++)
+          _seccion(destinos[i], destinos, i == _indice),
+      ],
     );
 
     return LayoutBuilder(

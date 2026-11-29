@@ -91,7 +91,7 @@ void main() {
     await tester.tap(find.text('Elevador del edificio 3 sin servicio'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Detalle del reporte'), findsOneWidget);
+    expect(find.text('Recorrido'), findsOneWidget);
   });
 
   testWidgets('en el celular se usa el dock', (tester) async {
