@@ -29,4 +29,12 @@ describe("opcionesAdaptador", () => {
   it.each(["db.ejemplo.com", "203.0.113.10", "mysql.ejemplo.com"])("no la permite contra un host remoto (%s)", (host) => {
     expect(opcionesAdaptador(`mysql://u:p@${host}:3306/waypoint`).allowPublicKeyRetrieval).toBe(false);
   });
+
+  it.each(["db.ejemplo.com", "203.0.113.10"])("exige TLS con certificado válido contra un host remoto (%s)", (host) => {
+    expect(opcionesAdaptador(`mysql://u:p@${host}:3306/waypoint`)).toMatchObject({ ssl: { rejectUnauthorized: true } });
+  });
+
+  it.each(["127.0.0.1", "mysql"])("no pide TLS contra la BD del mismo servidor (%s)", (host) => {
+    expect(opcionesAdaptador(`mysql://u:p@${host}:3306/waypoint`)).not.toHaveProperty("ssl");
+  });
 });
