@@ -65,7 +65,7 @@ class _EstadoArmazon extends State<Armazon> {
         sesion: widget.sesion,
         paradaPedida: _paradaPedida,
       ),
-      Seccion.bandeja => const PantallaAdministracion(),
+      Seccion.bandeja => PantallaAdministracion(sesion: widget.sesion),
       Seccion.perfil => PantallaPerfil(sesion: widget.sesion),
       // "Nuevo" no es una sección, es un formulario, por lo que aquí no se muestra.
       Seccion.nuevo => const SizedBox.shrink(),
@@ -144,6 +144,9 @@ class _EstadoArmazon extends State<Armazon> {
       builder: (context, medidas) {
         if (medidas.maxWidth >= anchoEscritorio) {
           return Scaffold(
+            // Cada página tiene su propio Scaffold y es ese el que se acomoda
+            // al teclado. Si este también lo hiciera, se restaría dos veces.
+            resizeToAvoidBottomInset: false,
             body: Column(
               children: [
                 EncabezadoWeb(
@@ -161,26 +164,36 @@ class _EstadoArmazon extends State<Armazon> {
         // abajo para que el SafeArea de cada página no deje nada tapado.
         final medios = MediaQuery.of(context);
         final abajo = medios.padding.bottom < 16 ? 16.0 : medios.padding.bottom;
+        // Con el teclado abierto el dock se esconde, ocuparía el poco espacio
+        // que queda arriba del teclado.
+        final hayTeclado = medios.viewInsets.bottom > 0;
         return Scaffold(
+          // Cada página tiene su propio Scaffold y es ese el que se acomoda
+          // al teclado. Si este también lo hiciera, el alto del teclado se
+          // restaría dos veces y la página quedaría como una franja arriba.
+          resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
               MediaQuery(
                 data: medios.copyWith(
-                  padding: medios.padding.copyWith(bottom: abajo + 70),
+                  padding: medios.padding.copyWith(
+                    bottom: hayTeclado ? medios.padding.bottom : abajo + 70,
+                  ),
                 ),
                 child: contenido,
               ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: SafeArea(
-                  minimum: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: DockFlotante(
-                    destinos: destinos,
-                    indice: _indice,
-                    alElegir: alElegir,
+              if (!hayTeclado)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SafeArea(
+                    minimum: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: DockFlotante(
+                      destinos: destinos,
+                      indice: _indice,
+                      alElegir: alElegir,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );
