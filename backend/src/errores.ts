@@ -29,6 +29,11 @@ export function manejarErrores(error: ErrorDeExpress, req: Request, res: Respons
     return next(error);
   }
 
+  // URL mal escrita como /reportes/%
+  if (error instanceof URIError) {
+    return res.status(400).json({ error: { codigo: "VALIDACION", mensaje: "La URL no es válida", campos: {} } });
+  }
+
   // Error del cliente: 400, no 500. Lleva `campos` vacío como todo VALIDACION del contrato
   if (error.expose && error.status && error.status >= 400 && error.status < 500) {
     const conocido = MENSAJES_PETICION[error.type ?? error.code ?? ""];

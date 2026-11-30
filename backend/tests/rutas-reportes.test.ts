@@ -11,6 +11,7 @@ const bd = vi.hoisted(() => ({
   crearReporte: vi.fn(),
   listarReportes: vi.fn(),
   contarReportesPorEstado: vi.fn(),
+  obtenerReporte: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   crearReporte: bd.crearReporte,
   listarReportes: bd.listarReportes,
   contarReportesPorEstado: bd.contarReportesPorEstado,
+  obtenerReporte: bd.obtenerReporte,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -307,5 +309,72 @@ describe("GET /reportes/resumen", () => {
 
     expect(res.status).toBe(401);
     expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reportes/:id", () => {
+  it("responde 200 con el reporte como lo pide el contrato", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    const res = await request(app).get("/reportes/7").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reporte: rampaRespuesta });
+  });
+
+  it("al usuario solo le busca entre los suyos", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    await request(app).get("/reportes/7").set(tokenAna);
+
+    expect(bd.obtenerReporte).toHaveBeenCalledWith(7, { idUsuario: 5 });
+  });
+
+  it("al operador le busca entre todos", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    await request(app).get("/reportes/7").set(tokenOperador);
+
+    expect(bd.obtenerReporte).toHaveBeenCalledWith(7, { idUsuario: undefined });
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.obtenerReporte.mockResolvedValue(null);
+
+    const res = await request(app).get("/reportes/99").set(tokenAna);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: { codigo: "NO_ENCONTRADO", mensaje: "El reporte no existe" } });
+  });
+
+  it("responde 400 VALIDACION si el id no es un número, sin llegar a la BD", async () => {
+    const res = await request(app).get("/reportes/abc").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["id"]);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it.each(["/reportes/%", "/reportes/%zz"])("%s (URL mal escrita) responde 400 VALIDACION, no 500", async (ruta) => {
+    const res = await request(app).get(ruta).set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: { codigo: "VALIDACION", mensaje: "La URL no es válida", campos: {} } });
+  });
+
+  it("/reportes/resumen no se toma como id", async () => {
+    bd.contarReportesPorEstado.mockResolvedValue([]);
+
+    await request(app).get("/reportes/resumen").set(tokenAna);
+
+    expect(bd.contarReportesPorEstado).toHaveBeenCalled();
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/7");
+
+    expect(res.status).toBe(401);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
   });
 });

@@ -2,10 +2,12 @@
 
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
+import { enviarError } from "../errores";
 import {
   contarReportesPorEstado,
   crearReporte,
   listarReportes,
+  obtenerReporte,
   type OrdenReportes,
   type Reporte,
 } from "../db/reportes";
@@ -99,4 +101,15 @@ export async function resumen(req: Request, res: Response) {
     texto: query.q as string | undefined,
   });
   res.json(conteos.map((c) => ({ id_estado: c.idEstado, total: c.total })));
+}
+
+// GET /reportes/:id. Al usuario, el reporte de otro le responde 404 igual que uno que no existe
+export async function detalle(req: Request, res: Response) {
+  const esUsuario = req.usuario!.rol.nombreRol === "usuario";
+
+  const reporte = await obtenerReporte(req.validado!.params.id as number, {
+    idUsuario: esUsuario ? req.usuario!.idUsuario : undefined,
+  });
+  if (!reporte) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  res.json({ reporte: reporteRespuesta(reporte) });
 }
