@@ -4,12 +4,14 @@
 import type { Request, Response } from "express";
 import { enviarError } from "../errores";
 import {
+  asignarReporte,
   cancelarReporte,
   contarReportesPorEstado,
   crearReporte,
   editarReporte,
   listarReportes,
   obtenerReporte,
+  ORDEN_ESTADO_FINAL,
   type OrdenReportes,
   type Reporte,
 } from "../db/reportes";
@@ -162,4 +164,21 @@ export async function cancelar(req: Request, res: Response) {
     return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede cancelar: solo se cancela mientras está en Reportado");
   }
   res.json({ reporte: reporteRespuesta(resultado.reporte) });
+}
+
+// PATCH /reportes/:id/asignar. El operador el reporte si no esta asignado.
+export async function asignar(req: Request, res: Response) {
+  const idReporte = req.validado!.params.id as number;
+  const idOperador = req.usuario!.idUsuario;
+
+  const { actualizadas, reporte } = await asignarReporte({ idReporte, idOperador });
+  if (actualizadas === 1) return res.json({ reporte: reporteRespuesta(reporte!) });
+
+  const actual = await obtenerReporte(idReporte);
+  if (!actual) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (actual.operador?.idUsuario === idOperador) return res.json({ reporte: reporteRespuesta(actual) });
+  if (actual.canceladoReporte || actual.estado.ordenEstado === ORDEN_ESTADO_FINAL) {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede tomar: está cancelado o Resuelto");
+  }
+  return enviarError(res, 409, "REPORTE_YA_ASIGNADO", "Otro operador ya tomó este reporte");
 }
