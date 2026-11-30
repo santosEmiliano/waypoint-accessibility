@@ -6,6 +6,7 @@ import { enviarError } from "../errores";
 import {
   contarReportesPorEstado,
   crearReporte,
+  editarReporte,
   listarReportes,
   obtenerReporte,
   type OrdenReportes,
@@ -112,4 +113,37 @@ export async function detalle(req: Request, res: Response) {
   });
   if (!reporte) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
   res.json({ reporte: reporteRespuesta(reporte) });
+}
+
+// PUT /reportes/:id. Solo el dueño y solo en Reportado; se manda el reporte completo, como al crearlo
+export async function editar(req: Request, res: Response) {
+  const cuerpo = req.body as Record<string, unknown>;
+
+  let resultado: Awaited<ReturnType<typeof editarReporte>>;
+  try {
+    resultado = await editarReporte({
+      idReporte: req.validado!.params.id as number,
+      idUsuario: req.usuario!.idUsuario,
+      titulo: cuerpo.titulo_reporte as string,
+      descripcion: cuerpo.descripcion_reporte as string,
+      idCategoria: cuerpo.id_categoria as number,
+      ubicacion: cuerpo.ubicacion_reporte as string,
+      latitud: cuerpo.latitud_reporte as number | null,
+      longitud: cuerpo.longitud_reporte as number | null,
+    });
+  } catch (error) {
+    // ERROR P2003: La categoría no existe, igual que al crear
+    if ((error as { code?: unknown }).code === "P2003") {
+      return res.status(400).json({
+        error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_categoria: "No existe" } },
+      });
+    }
+    throw error;
+  }
+
+  if (resultado.resultado === "no_encontrado") return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (resultado.resultado === "no_editable") {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede editar: solo se edita mientras está en Reportado");
+  }
+  res.json({ reporte: reporteRespuesta(resultado.reporte) });
 }

@@ -12,6 +12,7 @@ const bd = vi.hoisted(() => ({
   listarReportes: vi.fn(),
   contarReportesPorEstado: vi.fn(),
   obtenerReporte: vi.fn(),
+  editarReporte: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   listarReportes: bd.listarReportes,
   contarReportesPorEstado: bd.contarReportesPorEstado,
   obtenerReporte: bd.obtenerReporte,
+  editarReporte: bd.editarReporte,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -376,5 +378,90 @@ describe("GET /reportes/:id", () => {
 
     expect(res.status).toBe(401);
     expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /reportes/:id", () => {
+  it("responde 200 con el reporte editado", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "ok", reporte: { ...rampa, tituloReporte: "Rampa rota y resbalosa" } });
+
+    const res = await request(app)
+      .put("/reportes/7")
+      .set(tokenAna)
+      .send({ ...cuerpoRampa, titulo_reporte: "Rampa rota y resbalosa" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.titulo_reporte).toBe("Rampa rota y resbalosa");
+    expect(bd.editarReporte).toHaveBeenCalledWith({
+      idReporte: 7,
+      idUsuario: 5,
+      titulo: "Rampa rota y resbalosa",
+      descripcion: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+      idCategoria: 1,
+      ubicacion: "Edificio 1, entrada norte",
+      latitud: 21.91356,
+      longitud: -102.31502,
+    });
+  });
+
+  it("sin coordenadas las manda en null (se reemplaza el reporte completo)", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "ok", reporte: rampa });
+    const { latitud_reporte, longitud_reporte, ...sinCoordenadas } = cuerpoRampa;
+
+    await request(app).put("/reportes/7").set(tokenAna).send(sinCoordenadas);
+
+    expect(bd.editarReporte).toHaveBeenCalledWith(expect.objectContaining({ latitud: null, longitud: null }));
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "no_encontrado" });
+
+    const res = await request(app).put("/reportes/99").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 422 REPORTE_NO_EDITABLE si ya no está en Reportado o está cancelado", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "no_editable" });
+
+    const res = await request(app).put("/reportes/7").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("responde 400 VALIDACION en id_categoria si la categoría no existe", async () => {
+    bd.editarReporte.mockRejectedValue(Object.assign(new Error("llave foránea"), { code: "P2003" }));
+
+    const res = await request(app).put("/reportes/7").set(tokenAna).send({ ...cuerpoRampa, id_categoria: 99 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.campos).toEqual({ id_categoria: "No existe" });
+  });
+
+  it("responde 400 VALIDACION si falta un campo, sin llegar a la BD", async () => {
+    const res = await request(app).put("/reportes/7").set(tokenAna).send({ titulo_reporte: "Solo el título" });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(
+      expect.arrayContaining(["descripcion_reporte", "id_categoria", "ubicacion_reporte"]),
+    );
+    expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).put("/reportes/7").set(tokenOperador).send(cuerpoRampa);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe("SIN_PERMISO");
+    expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).put("/reportes/7").send(cuerpoRampa);
+
+    expect(res.status).toBe(401);
+    expect(bd.editarReporte).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 // --------------   RUTAS REPORTES  ----------------------
 import { Router } from "express";
 import { autenticar, requerirRol } from "../auth/middleware";
-import { crear, detalle, listar, resumen } from "../controllers/reportes";
+import { crear, detalle, editar, listar, resumen } from "../controllers/reportes";
 import { esquemas } from "../middlewares/esquemas";
 import { validar } from "../middlewares/validacion";
 
@@ -19,3 +19,6 @@ rutasReportes.get("/resumen", autenticar, validar(esquemas.resumenReportes), res
 
 // Ruta para el detalle de un reporte.
 rutasReportes.get("/:id", autenticar, validar(esquemas.idReporte), detalle);
+
+// Ruta para editar un reporte. Mientras esta en estado de "Reportado".
+rutasReportes.put("/:id", autenticar, requerirRol("usuario"), validar(esquemas.editarReporte), editar);
