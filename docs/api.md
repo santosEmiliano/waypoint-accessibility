@@ -260,7 +260,8 @@ La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con 
 | Método | Ruta | Quién | Para qué | Issue |
 |---|---|---|---|---|
 | `POST` | `/reportes` | `usuario` | Crear un reporte con título, categoría, descripción y ubicación. Nace en Reportado | #30 |
-| `GET` | `/reportes` | Autenticado | Un solo endpoint: el `usuario` recibe solo los suyos y el `operador` recibe todos. Filtros opcionales: `?id_estado=&id_categoria=&q=&cancelados=` | #30 |
+| `GET` | `/reportes` | Autenticado | Un solo endpoint: el `usuario` recibe solo los suyos y el `operador` recibe todos. Filtros opcionales: `?id_estado=&id_categoria=&q=&cancelados=`, y por páginas con `?limite=&desde=&orden=` | #30 |
+| `GET` | `/reportes/resumen` | Autenticado | Cuántos reportes hay en cada estado, para la pantalla principal. Con los mismos permisos que el listado | #30 |
 | `GET` | `/reportes/:id` | Creador u `operador` | Detalle del reporte | #30 |
 | `PUT` | `/reportes/:id` | Creador, solo en Reportado | Modificar el reporte. Cuando el operador lo empieza a analizar ya no se puede editar | #30 |
 | `PATCH` | `/reportes/:id/cancelar` | Creador, solo en Reportado | Cancelar el reporte, con una razón opcional. No se borra de la BD: solo queda marcado como cancelado | #30 |
@@ -495,7 +496,7 @@ Respuesta `201`: `{ "reporte": { ... } }` con la forma de arriba, en estado Repo
 
 Las fotos se suben después con `POST /reportes/:id/evidencias`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (un operador intenta crear un reporte).
+Errores: `400 VALIDACION` (también si `id_categoria` no existe: `campos` trae `"id_categoria": "No existe"`), `403 SIN_PERMISO` (un operador intenta crear un reporte).
 
 #### `GET /reportes`
 
@@ -508,7 +509,17 @@ Sin cuerpo. Filtros opcionales en la URL, que se pueden combinar:
 | `q` | Texto que aparezca en el título, la descripción o la ubicación |
 | `cancelados` | Con `true` devuelve solo los reportes cancelados (por ejemplo, para una pestaña de "Cancelados"). Sin este filtro no se incluyen |
 
-Ejemplo: `GET /reportes?id_estado=2&q=rampa`
+La lista se puede pedir por páginas, para que la app no traiga todos los reportes de un golpe:
+
+| Parámetro | Para qué |
+|---|---|
+| `limite` | Cuántos devolver, de 1 a 100. Sin él devuelve todos |
+| `desde` | Cuántos saltarse, 0 o más. La página `n` (empezando en 0) es `desde = n * limite`. Si pasa del total, responde `{ "reportes": [] }` |
+| `orden` | `creacion` (por defecto): los creados más recientemente primero. `actualizacion`: los que cambiaron más recientemente primero (una edición, un cambio de estado o una acción correctiva) |
+
+Con la misma fecha va primero el id más alto, así que al pasar de página no se repite ni se salta ningún reporte. Si mientras tanto se crea o se mueve uno, la lista se recorre y un reporte puede salir repetido o no salir; para evitarlo basta con recargar desde la primera página al volver a la lista.
+
+Ejemplos: `GET /reportes?id_estado=2&q=rampa` y `GET /reportes?limite=10&desde=20&orden=actualizacion`
 
 Respuesta `200`, con los más recientes primero:
 
@@ -522,13 +533,39 @@ Respuesta `200`, con los más recientes primero:
 
 Cada elemento tiene la forma completa de un reporte; en el ejemplo se recortó. Por defecto no incluye los reportes cancelados; se piden con `?cancelados=true`. El `usuario` solo recibe los suyos y el `operador` recibe todos.
 
+Errores: `400 VALIDACION` (un filtro con formato inválido, un `limite` mayor a 100 o un `orden` que no sea `creacion` ni `actualizacion`).
+
+#### `GET /reportes/resumen`
+
+Para los conteos de la pantalla principal sin traer todos los reportes. Sin cuerpo. Filtros opcionales:
+
+| Parámetro | Filtra por |
+|---|---|
+| `id_categoria` | Categoría |
+| `q` | Texto que aparezca en el título, la descripción o la ubicación |
+
+Respuesta `200`: un arreglo con los 4 estados en su orden, aunque alguno esté en 0:
+
+```json
+[
+  { "id_estado": 1, "total": 2 },
+  { "id_estado": 2, "total": 0 },
+  { "id_estado": 3, "total": 1 },
+  { "id_estado": 4, "total": 0 }
+]
+```
+
+- No cuenta los reportes cancelados.
+- El `usuario` solo cuenta los suyos y el `operador` cuenta todos.
+- `id_estado`, `cancelados` y los de la página no aplican aquí: si se mandan, se ignoran.
+
 Errores: `400 VALIDACION` (un filtro con formato inválido).
 
 #### `GET /reportes/:id`
 
 Sin cuerpo. Respuesta `200`: `{ "reporte": { ... } }` con la forma de arriba. Si el reporte está cancelado, se devuelve igual con `cancelado_reporte` en `true`.
 
-Errores: `404 NO_ENCONTRADO` (no existe, o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es un número, o la URL está mal escrita, como `/reportes/%`: responde `"La URL no es válida"`), `404 NO_ENCONTRADO` (no existe, o es de otro usuario).
 
 #### `PUT /reportes/:id`
 
@@ -549,7 +586,7 @@ Respuesta `200`: `{ "reporte": { ... } }` con los cambios. Se escribe el histori
 
 La actualización lleva la condición del estado en el `WHERE`: si un operador lo pasó a En análisis mientras se editaba, no se aplica y responde `422`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (un operador intenta editar), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE`.
+Errores: `400 VALIDACION` (también si `id_categoria` no existe), `403 SIN_PERMISO` (un operador intenta editar), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE`.
 
 #### `PATCH /reportes/:id/cancelar`
 

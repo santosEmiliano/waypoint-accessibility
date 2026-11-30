@@ -1,0 +1,27 @@
+// --------------   RUTAS REPORTES  ----------------------
+import { Router } from "express";
+import { autenticar, requerirRol } from "../auth/middleware";
+import { cancelar, crear, detalle, editar, listar, resumen } from "../controllers/reportes";
+import { esquemas } from "../middlewares/esquemas";
+import { validar } from "../middlewares/validacion";
+
+export const rutasReportes = Router();
+
+// Ruta para crear un reporte.
+rutasReportes.post("/", autenticar, requerirRol("usuario"), validar(esquemas.crearReporte), crear);
+
+// Ruta para listar los reportes, con filtros y por paginas.
+rutasReportes.get("/", autenticar, validar(esquemas.listarReportes), listar);
+
+// Ruta para el conteo por estado de la pantalla principal
+// Va antes de /:id para que "resumen" no se tome como id
+rutasReportes.get("/resumen", autenticar, validar(esquemas.resumenReportes), resumen);
+
+// Ruta para el detalle de un reporte.
+rutasReportes.get("/:id", autenticar, validar(esquemas.idReporte), detalle);
+
+// Ruta para editar un reporte. Mientras esta en estado de "Reportado".
+rutasReportes.put("/:id", autenticar, requerirRol("usuario"), validar(esquemas.editarReporte), editar);
+
+// Ruta para cancelar un reporte. Mientras esta en reportado
+rutasReportes.patch("/:id/cancelar", autenticar, requerirRol("usuario"), validar(esquemas.cancelarReporte), cancelar);

@@ -1,0 +1,543 @@
+// Rutas de los reportes (#30) con la app real. Sin BD ni Redis: se simulan las funciones de la BD y las sesiones
+import request from "supertest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { crearAlmacenMemoria } from "../src/auth/sesiones";
+import { emitirToken } from "../src/auth/token";
+import { Prisma } from "../src/generated/prisma/client";
+import type { Reporte } from "../src/db/reportes";
+import type { UsuarioPublico } from "../src/db/usuarios";
+
+const bd = vi.hoisted(() => ({
+  crearReporte: vi.fn(),
+  listarReportes: vi.fn(),
+  contarReportesPorEstado: vi.fn(),
+  obtenerReporte: vi.fn(),
+  editarReporte: vi.fn(),
+  cancelarReporte: vi.fn(),
+  buscarUsuarioPorId: vi.fn(),
+}));
+
+vi.mock("../src/db/reportes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/reportes")>()),
+  crearReporte: bd.crearReporte,
+  listarReportes: bd.listarReportes,
+  contarReportesPorEstado: bd.contarReportesPorEstado,
+  obtenerReporte: bd.obtenerReporte,
+  editarReporte: bd.editarReporte,
+  cancelarReporte: bd.cancelarReporte,
+}));
+vi.mock("../src/db/usuarios", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/usuarios")>()),
+  buscarUsuarioPorId: bd.buscarUsuarioPorId,
+}));
+vi.mock("../src/redis", () => ({ obtenerRedis: async () => ({}) }));
+vi.mock("../src/auth/sesiones", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
+  crearAlmacenRedis: () => almacen,
+}));
+
+const { default: app } = await import("../src/app");
+
+let almacen = crearAlmacenMemoria();
+
+const ana: UsuarioPublico = {
+  idUsuario: 5,
+  nombreUsuario: "Ana López",
+  correoUsuario: "ana@ejemplo.com",
+  creacionUsuario: new Date("2026-11-19T18:30:00Z"),
+  rol: { idRol: 1, nombreRol: "usuario" },
+};
+
+const operador: UsuarioPublico = {
+  idUsuario: 12,
+  nombreUsuario: "Luis Pérez",
+  correoUsuario: "luis@ejemplo.com",
+  creacionUsuario: new Date("2026-11-19T18:30:00Z"),
+  rol: { idRol: 2, nombreRol: "operador" },
+};
+
+// Como lo devuelve la BD
+const rampa: Reporte = {
+  idReporte: 7,
+  tituloReporte: "Rampa rota en el edificio 1",
+  descripcionReporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  ubicacionReporte: "Edificio 1, entrada norte",
+  latitudReporte: new Prisma.Decimal("21.913560"),
+  longitudReporte: new Prisma.Decimal("-102.315020"),
+  canceladoReporte: false,
+  razonCancelacionReporte: null,
+  creacionReporte: new Date("2026-11-19T18:30:00Z"),
+  actualizacionReporte: new Date("2026-11-19T18:30:00Z"),
+  categoria: { idCategoria: 1, nombreCategoria: "Rampas y accesos" },
+  estado: { idEstado: 1, nombreEstado: "Reportado", ordenEstado: 1 },
+  usuario: { idUsuario: 5, nombreUsuario: "Ana López" },
+  operador: null,
+};
+
+// Como lo pide el contrato (docs/api.md, "Cómo se ve un reporte")
+const rampaRespuesta = {
+  id_reporte: 7,
+  titulo_reporte: "Rampa rota en el edificio 1",
+  descripcion_reporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  ubicacion_reporte: "Edificio 1, entrada norte",
+  latitud_reporte: 21.91356,
+  longitud_reporte: -102.31502,
+  cancelado_reporte: false,
+  razon_cancelacion_reporte: null,
+  creacion_reporte: "2026-11-19T18:30:00.000Z",
+  actualizacion_reporte: "2026-11-19T18:30:00.000Z",
+  categoria: { id_categoria: 1, nombre_categoria: "Rampas y accesos" },
+  estado: { id_estado: 1, nombre_estado: "Reportado", orden_estado: 1 },
+  usuario: { id_usuario: 5, nombre_usuario: "Ana López" },
+  operador: null,
+};
+
+const cuerpoRampa = {
+  titulo_reporte: "Rampa rota en el edificio 1",
+  descripcion_reporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  id_categoria: 1,
+  ubicacion_reporte: "Edificio 1, entrada norte",
+  latitud_reporte: 21.91356,
+  longitud_reporte: -102.31502,
+};
+
+let tokenAna: Record<string, string>;
+let tokenOperador: Record<string, string>;
+
+beforeAll(() => {
+  process.env.JWT_SECRET = "secreto-de-pruebas-0123456789";
+});
+
+beforeEach(async () => {
+  almacen = crearAlmacenMemoria();
+  for (const funcion of Object.values(bd)) funcion.mockReset();
+  bd.buscarUsuarioPorId.mockImplementation(async (id: number) => (id === operador.idUsuario ? operador : ana));
+  tokenAna = { Authorization: `Bearer ${await emitirToken(almacen, ana.idUsuario)}` };
+  tokenOperador = { Authorization: `Bearer ${await emitirToken(almacen, operador.idUsuario)}` };
+});
+
+describe("POST /reportes", () => {
+  it("responde 201 con el reporte como lo pide el contrato", async () => {
+    bd.crearReporte.mockResolvedValue(rampa);
+
+    const res = await request(app).post("/reportes").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ reporte: rampaRespuesta });
+    expect(bd.crearReporte).toHaveBeenCalledWith({
+      idUsuario: 5,
+      titulo: "Rampa rota en el edificio 1",
+      descripcion: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+      idCategoria: 1,
+      ubicacion: "Edificio 1, entrada norte",
+      latitud: 21.91356,
+      longitud: -102.31502,
+    });
+  });
+
+  it("sin coordenadas las manda en null", async () => {
+    bd.crearReporte.mockResolvedValue({ ...rampa, latitudReporte: null, longitudReporte: null });
+    const { latitud_reporte, longitud_reporte, ...sinCoordenadas } = cuerpoRampa;
+
+    const res = await request(app).post("/reportes").set(tokenAna).send(sinCoordenadas);
+
+    expect(res.status).toBe(201);
+    expect(res.body.reporte.latitud_reporte).toBeNull();
+    expect(bd.crearReporte).toHaveBeenCalledWith(expect.objectContaining({ latitud: null, longitud: null }));
+  });
+
+  it("responde 400 VALIDACION con los campos que faltan, sin llegar a la BD", async () => {
+    const res = await request(app).post("/reportes").set(tokenAna).send({ titulo_reporte: "Rampa" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos)).toEqual(
+      expect.arrayContaining(["descripcion_reporte", "id_categoria", "ubicacion_reporte"]),
+    );
+    expect(bd.crearReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 400 VALIDACION en id_categoria si la categoría no existe (llave foránea)", async () => {
+    bd.crearReporte.mockRejectedValue(Object.assign(new Error("llave foránea"), { code: "P2003" }));
+
+    const res = await request(app).post("/reportes").set(tokenAna).send({ ...cuerpoRampa, id_categoria: 99 });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_categoria: "No existe" } },
+    });
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).post("/reportes").set(tokenOperador).send(cuerpoRampa);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe("SIN_PERMISO");
+    expect(bd.crearReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).post("/reportes").send(cuerpoRampa);
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+});
+
+describe("GET /reportes", () => {
+  beforeEach(() => {
+    bd.listarReportes.mockResolvedValue([rampa]);
+  });
+
+  it("responde 200 con los reportes como los pide el contrato", async () => {
+    const res = await request(app).get("/reportes").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reportes: [rampaRespuesta] });
+  });
+
+  it("al usuario solo le busca los suyos", async () => {
+    await request(app).get("/reportes").set(tokenAna);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(expect.objectContaining({ idUsuario: 5 }), expect.anything());
+  });
+
+  it("al operador le busca los de todos", async () => {
+    await request(app).get("/reportes").set(tokenOperador);
+
+    expect(bd.listarReportes.mock.calls[0]?.[0].idUsuario).toBeUndefined();
+  });
+
+  it("pasa los filtros y la página ya convertidos (lo que pidió Santos)", async () => {
+    await request(app)
+      .get("/reportes?id_estado=2&id_categoria=1&q=rampa&cancelados=true&limite=10&desde=20&orden=actualizacion")
+      .set(tokenOperador);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(
+      { idUsuario: undefined, idEstado: 2, idCategoria: 1, texto: "rampa", cancelados: true },
+      { limite: 10, desde: 20, orden: "actualizacion" },
+    );
+  });
+
+  it("sin filtros ni página no manda ninguno (trae todos, del más nuevo al más viejo)", async () => {
+    await request(app).get("/reportes").set(tokenOperador);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(
+      { idUsuario: undefined, idEstado: undefined, idCategoria: undefined, texto: undefined, cancelados: undefined },
+      { limite: undefined, desde: undefined, orden: undefined },
+    );
+  });
+
+  it.each([
+    ["limite", "limite=101"],
+    ["limite", "limite=0"],
+    ["desde", "desde=-1"],
+    ["orden", "orden=CREACION"],
+    ["id_estado", "id_estado=abc"],
+  ])("responde 400 VALIDACION en %s con ?%s, sin llegar a la BD", async (campo, query) => {
+    const res = await request(app).get(`/reportes?${query}`).set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos)).toEqual([campo]);
+    expect(bd.listarReportes).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes");
+
+    expect(res.status).toBe(401);
+    expect(bd.listarReportes).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reportes/resumen", () => {
+  beforeEach(() => {
+    bd.contarReportesPorEstado.mockResolvedValue([
+      { idEstado: 1, total: 2 },
+      { idEstado: 2, total: 0 },
+      { idEstado: 3, total: 1 },
+      { idEstado: 4, total: 0 },
+    ]);
+  });
+
+  it("responde 200 con un arreglo suelto de los 4 estados, como lo pidió Santos", async () => {
+    const res = await request(app).get("/reportes/resumen").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { id_estado: 1, total: 2 },
+      { id_estado: 2, total: 0 },
+      { id_estado: 3, total: 1 },
+      { id_estado: 4, total: 0 },
+    ]);
+  });
+
+  it("al usuario solo le cuenta los suyos y al operador los de todos", async () => {
+    await request(app).get("/reportes/resumen").set(tokenAna);
+    await request(app).get("/reportes/resumen").set(tokenOperador);
+
+    expect(bd.contarReportesPorEstado.mock.calls[0]?.[0].idUsuario).toBe(5);
+    expect(bd.contarReportesPorEstado.mock.calls[1]?.[0].idUsuario).toBeUndefined();
+  });
+
+  it("pasa la categoría y el texto", async () => {
+    await request(app).get("/reportes/resumen?id_categoria=1&q=rampa").set(tokenOperador);
+
+    expect(bd.contarReportesPorEstado).toHaveBeenCalledWith({ idUsuario: undefined, idCategoria: 1, texto: "rampa" });
+  });
+
+  it("ignora los filtros que no son del resumen (estado, cancelados y página)", async () => {
+    const res = await request(app)
+      .get("/reportes/resumen?id_estado=2&cancelados=true&limite=5")
+      .set(tokenOperador);
+
+    expect(res.status).toBe(200);
+    expect(bd.contarReportesPorEstado).toHaveBeenCalledWith({
+      idUsuario: undefined,
+      idCategoria: undefined,
+      texto: undefined,
+    });
+  });
+
+  it("responde 400 VALIDACION si la categoría no es un número", async () => {
+    const res = await request(app).get("/reportes/resumen?id_categoria=abc").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["id_categoria"]);
+    expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/resumen");
+
+    expect(res.status).toBe(401);
+    expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reportes/:id", () => {
+  it("responde 200 con el reporte como lo pide el contrato", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    const res = await request(app).get("/reportes/7").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reporte: rampaRespuesta });
+  });
+
+  it("al usuario solo le busca entre los suyos", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    await request(app).get("/reportes/7").set(tokenAna);
+
+    expect(bd.obtenerReporte).toHaveBeenCalledWith(7, { idUsuario: 5 });
+  });
+
+  it("al operador le busca entre todos", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    await request(app).get("/reportes/7").set(tokenOperador);
+
+    expect(bd.obtenerReporte).toHaveBeenCalledWith(7, { idUsuario: undefined });
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.obtenerReporte.mockResolvedValue(null);
+
+    const res = await request(app).get("/reportes/99").set(tokenAna);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: { codigo: "NO_ENCONTRADO", mensaje: "El reporte no existe" } });
+  });
+
+  it("responde 400 VALIDACION si el id no es un número, sin llegar a la BD", async () => {
+    const res = await request(app).get("/reportes/abc").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["id"]);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it.each(["/reportes/%", "/reportes/%zz"])("%s (URL mal escrita) responde 400 VALIDACION, no 500", async (ruta) => {
+    const res = await request(app).get(ruta).set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: { codigo: "VALIDACION", mensaje: "La URL no es válida", campos: {} } });
+  });
+
+  it("/reportes/resumen no se toma como id", async () => {
+    bd.contarReportesPorEstado.mockResolvedValue([]);
+
+    await request(app).get("/reportes/resumen").set(tokenAna);
+
+    expect(bd.contarReportesPorEstado).toHaveBeenCalled();
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/7");
+
+    expect(res.status).toBe(401);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /reportes/:id", () => {
+  it("responde 200 con el reporte editado", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "ok", reporte: { ...rampa, tituloReporte: "Rampa rota y resbalosa" } });
+
+    const res = await request(app)
+      .put("/reportes/7")
+      .set(tokenAna)
+      .send({ ...cuerpoRampa, titulo_reporte: "Rampa rota y resbalosa" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.titulo_reporte).toBe("Rampa rota y resbalosa");
+    expect(bd.editarReporte).toHaveBeenCalledWith({
+      idReporte: 7,
+      idUsuario: 5,
+      titulo: "Rampa rota y resbalosa",
+      descripcion: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+      idCategoria: 1,
+      ubicacion: "Edificio 1, entrada norte",
+      latitud: 21.91356,
+      longitud: -102.31502,
+    });
+  });
+
+  it("sin coordenadas las manda en null (se reemplaza el reporte completo)", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "ok", reporte: rampa });
+    const { latitud_reporte, longitud_reporte, ...sinCoordenadas } = cuerpoRampa;
+
+    await request(app).put("/reportes/7").set(tokenAna).send(sinCoordenadas);
+
+    expect(bd.editarReporte).toHaveBeenCalledWith(expect.objectContaining({ latitud: null, longitud: null }));
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "no_encontrado" });
+
+    const res = await request(app).put("/reportes/99").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 422 REPORTE_NO_EDITABLE si ya no está en Reportado o está cancelado", async () => {
+    bd.editarReporte.mockResolvedValue({ resultado: "no_editable" });
+
+    const res = await request(app).put("/reportes/7").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("responde 400 VALIDACION en id_categoria si la categoría no existe", async () => {
+    bd.editarReporte.mockRejectedValue(Object.assign(new Error("llave foránea"), { code: "P2003" }));
+
+    const res = await request(app).put("/reportes/7").set(tokenAna).send({ ...cuerpoRampa, id_categoria: 99 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.campos).toEqual({ id_categoria: "No existe" });
+  });
+
+  it("responde 400 VALIDACION si falta un campo, sin llegar a la BD", async () => {
+    const res = await request(app).put("/reportes/7").set(tokenAna).send({ titulo_reporte: "Solo el título" });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(
+      expect.arrayContaining(["descripcion_reporte", "id_categoria", "ubicacion_reporte"]),
+    );
+    expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).put("/reportes/7").set(tokenOperador).send(cuerpoRampa);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe("SIN_PERMISO");
+    expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).put("/reportes/7").send(cuerpoRampa);
+
+    expect(res.status).toBe(401);
+    expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /reportes/:id/cancelar", () => {
+  const cancelado = { ...rampa, canceladoReporte: true, razonCancelacionReporte: "Ya lo repararon" };
+
+  it("responde 200 con el reporte cancelado y la razón", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "ok", reporte: cancelado });
+
+    const res = await request(app)
+      .patch("/reportes/7/cancelar")
+      .set(tokenAna)
+      .send({ razon_cancelacion_reporte: "Ya lo repararon" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.cancelado_reporte).toBe(true);
+    expect(res.body.reporte.razon_cancelacion_reporte).toBe("Ya lo repararon");
+    expect(bd.cancelarReporte).toHaveBeenCalledWith({ idReporte: 7, idUsuario: 5, razon: "Ya lo repararon" });
+  });
+
+  it.each([
+    ["con el cuerpo vacío ({})", {}],
+    ["sin cuerpo", undefined],
+  ])("%s cancela sin razón (queda en null)", async (_caso, cuerpo) => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "ok", reporte: { ...cancelado, razonCancelacionReporte: null } });
+
+    const peticion = request(app).patch("/reportes/7/cancelar").set(tokenAna);
+    const res = await (cuerpo === undefined ? peticion : peticion.send(cuerpo));
+
+    expect(res.status).toBe(200);
+    expect(bd.cancelarReporte).toHaveBeenCalledWith({ idReporte: 7, idUsuario: 5, razon: null });
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "no_encontrado" });
+
+    const res = await request(app).patch("/reportes/99/cancelar").set(tokenAna).send({});
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 422 REPORTE_NO_EDITABLE si ya no está en Reportado o ya estaba cancelado", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "no_editable" });
+
+    const res = await request(app).patch("/reportes/7/cancelar").set(tokenAna).send({});
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("responde 400 VALIDACION si la razón pasa de 2000 caracteres", async () => {
+    const res = await request(app)
+      .patch("/reportes/7/cancelar")
+      .set(tokenAna)
+      .send({ razon_cancelacion_reporte: "a".repeat(2001) });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["razon_cancelacion_reporte"]);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).patch("/reportes/7/cancelar").set(tokenOperador).send({});
+
+    expect(res.status).toBe(403);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).patch("/reportes/7/cancelar").send({});
+
+    expect(res.status).toBe(401);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
+  });
+});
