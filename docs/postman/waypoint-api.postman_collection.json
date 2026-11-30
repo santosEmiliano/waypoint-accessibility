@@ -267,7 +267,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n  \"correo_usuario\": \"prueba.registro@ejemplo.com\",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\"\r\n}",
+                  "raw": "{\r\n  \"correo_usuario\": \"operador@waypoint.local\",\r\n  \"contrasena_usuario\": \"Operador123!\"\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -701,6 +701,1001 @@
       ],
       "auth": {
         "type": "bearer"
+      }
+    },
+    {
+      "name": "Peticiones Reportes",
+      "item": [
+        {
+          "name": "Crear",
+          "item": [
+            {
+              "name": "CrearReporte - 201",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Elevador chillido\",\n  \"descripcion_reporte\": \"La rampa de la entrada norte tiene una grieta y una parte hundida.\",\n  \"id_categoria\": 2,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\",\n  \"latitud_reporte\": 21.91356,\n  \"longitud_reporte\": -102.31502\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                },
+                "description": "Se tiene que iniciar sesion con \"LoginCorrecto - 200\" con una cuenta de rol usuario, copiar el token y ponerlo en Authorization de la carpeta Peticiones reportes como en las de auth. Esta petición debe tener Authorization en Inherit auth from parent.\n\n**Respuesta esperada: 201 con { \"reporte\": { ... } } en estado Reportado, con operador en null y las coordenadas como número.**\n\nSi se manda con el token del operador responde 403 con SIN_PERMISO, ya que solo el rol usuario puede crear reportes."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Listar",
+          "item": [
+            {
+              "name": "ListarReportes - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                },
+                "description": "Usa el token de la carpeta Peticiones reportes, igual que \"CrearReporte - 201\". Esta petición debe tener Authorization en Inherit auth from parent.\n\n**Respuesta esperada: 200 con { \"reportes\": \\[ { ... } \\] }, del más nuevo al más viejo y sin los cancelados.**\n\nCon el token de un usuario solo salen sus reportes. Si se cambia el token de la carpeta por el del operador, salen los de todos."
+              },
+              "response": []
+            },
+            {
+              "name": "PrimeraPagina - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?limite=1&desde=0",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "key": "limite",
+                      "value": "1",
+                      "description": "Cuántos traer (1 a 100). Sin él trae todos"
+                    },
+                    {
+                      "key": "desde",
+                      "value": "0",
+                      "description": "Cuántos saltarse. La página n es desde = n * limite"
+                    }
+                  ]
+                },
+                "description": "La paginación que pidió Santos para la app. Para notarla se necesitan al menos 2 reportes, así que antes manda \"CrearReporte - 201\" otra vez.\n\n**Respuesta esperada: 200 con un solo reporte en { \"reportes\": \\[...\\] }: el más reciente.**"
+              },
+              "response": []
+            },
+            {
+              "name": "SegundaPagina - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?limite=1&desde=1",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "key": "limite",
+                      "value": "1",
+                      "description": "Cuántos traer (1 a 100). Sin él trae todos"
+                    },
+                    {
+                      "key": "desde",
+                      "value": "1",
+                      "description": "Cuántos saltarse. La página n es desde = n * limite"
+                    }
+                  ]
+                },
+                "description": "Se manda después de \"PrimeraPagina - 200\".\n\n**Respuesta esperada: 200 con un solo reporte: el segundo más reciente, distinto al de la primera página.**\n\nSi \"desde\" pasa del total responde 200 con { \"reportes\": \\[\\] }."
+              },
+              "response": []
+            },
+            {
+              "name": "OrdenActualizacion - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?orden=actualizacion",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "description": "creacion (por defecto) o actualizacion",
+                      "key": "orden",
+                      "value": "actualizacion"
+                    }
+                  ]
+                },
+                "description": "El otro orden que pidió Santos: por la fecha del último cambio en lugar de la de creación.\n\n**Respuesta esperada: 200 con los reportes ordenados por actualizacion_reporte, del más nuevo al más viejo.**"
+              },
+              "response": []
+            },
+            {
+              "name": "FiltroTexto - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?q=rampa&id_categoria=1",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "description": "Texto en el título, la descripción o la ubicación (hasta 100)",
+                      "key": "q",
+                      "value": "rampa"
+                    },
+                    {
+                      "description": "Categoría",
+                      "key": "id_categoria",
+                      "value": "1"
+                    }
+                  ]
+                },
+                "description": "Los filtros se combinan: aquí busca \"rampa\" solo en la categoría 1. También se pueden agregar id_estado y cancelados=true.\n\n**Respuesta esperada: 200 solo con los reportes de la categoría 1 que digan \"rampa\" en el título, la descripción o la ubicación.**"
+              },
+              "response": []
+            },
+            {
+              "name": "LimiteInvalido - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?limite=101",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "description": "Pasa del máximo de 100",
+                      "key": "limite",
+                      "value": "101"
+                    }
+                  ]
+                },
+                "description": "El tope de 100 reportes por página es para que nadie pida miles de un golpe.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: limite.**"
+              },
+              "response": []
+            },
+            {
+              "name": "OrdenInvalido - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes?orden=CREACION",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "description": "Tiene que ir en minúsculas",
+                      "key": "orden",
+                      "value": "CREACION"
+                    }
+                  ]
+                },
+                "description": "El orden se escribe igual que en el contrato, en minúsculas.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: orden: \"Debe ser uno de: creacion, actualizacion\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "ListarSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Resumen",
+          "item": [
+            {
+              "name": "Resumen - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/resumen",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "resumen"
+                  ]
+                },
+                "description": "El resumen que pidió Santos para la pantalla principal. Usa el token de la carpeta Peticiones reportes, con Authorization en Inherit auth from parent.\n\n**Respuesta esperada: 200 con un arreglo suelto de los 4 estados: \\[ { \"id_estado\": 1, \"total\": ... }, ... \\]. Los estados sin reportes vienen en 0 y los cancelados no se cuentan.**"
+              },
+              "response": []
+            },
+            {
+              "name": "ResumenFiltrado - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/resumen?id_categoria=1&q=elevador",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "resumen"
+                  ],
+                  "query": [
+                    {
+                      "description": "Categoría",
+                      "key": "id_categoria",
+                      "value": "1"
+                    },
+                    {
+                      "description": "Texto en el título, la descripción o la ubicación (hasta 100)",
+                      "key": "q",
+                      "value": "elevador"
+                    }
+                  ]
+                },
+                "description": "Acepta los mismos filtros que el listado, menos id_estado, cancelados y la página: si se mandan, se ignoran.\n\n**Respuesta esperada: 200 con los 4 estados, contando solo los reportes de la categoría 1 que digan \"elevador\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "CategoriaInvalida - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/resumen?id_categoria=abc",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "resumen"
+                  ],
+                  "query": [
+                    {
+                      "description": "No es un número",
+                      "key": "id_categoria",
+                      "value": "abc"
+                    }
+                  ]
+                },
+                "description": "**Respuesta esperada: 400 con VALIDACION y en campos: id_categoria: \"Formato inválido\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "ResumenSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/resumen",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "resumen"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Detalle",
+          "item": [
+            {
+              "name": "DetalleReporte - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/920",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "920"
+                  ]
+                },
+                "description": "Iniciar sesión con un usuario1 y poner su token en la carpeta Peticiones reportes. El 920 es uno de sus reportes de prueba.\n\n**Respuesta esperada: 200 con { \"reporte\": { ... } } en estado Resuelto y con el operador asignado.**"
+              },
+              "response": []
+            },
+            {
+              "name": "ReporteDeOtro - 404",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/924",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "924"
+                  ]
+                },
+                "description": "Con el token de un usuario1. El 924 es de otro usuario2, así que a usuario1 no se le confirma que existe.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO y \"El reporte no existe\".**\n\nSi se manda con el token del operador responde 200, porque el operador puede ver todos."
+              },
+              "response": []
+            },
+            {
+              "name": "DetalleCancelado - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/926",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "926"
+                  ]
+                },
+                "description": "Con el token del operador. El 926 es un reporte cancelado de usuario2.\n\n**Respuesta esperada: 200 con el reporte y cancelado_reporte en true: el detalle también devuelve los cancelados.**"
+              },
+              "response": []
+            },
+            {
+              "name": "ReporteNoExiste - 404",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/999999",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "999999"
+                  ]
+                },
+                "description": "Con cualquier token.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "IdInvalido - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/abc",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "abc"
+                  ]
+                },
+                "description": "**Respuesta esperada: 400 con VALIDACION y en campos: id: \"Formato inválido\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "UrlMalEscrita - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/%",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "%"
+                  ]
+                },
+                "description": "Un % suelto no se puede decodificar. Antes respondía 500 ERROR_INTERNO.\n\n**Respuesta esperada: 400 con VALIDACION y \"La URL no es válida\".**\n\nSi responde 400 con campos.id, Postman convirtió el % en %25 antes de mandarlo."
+              },
+              "response": []
+            },
+            {
+              "name": "DetalleSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/920",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "920"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Editar",
+          "item": [
+            {
+              "name": "EditarReporte - 200",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Falta señalización en braille en los elevadores\",\n  \"descripcion_reporte\": \"Los botones de los dos elevadores del edificio 1 no tienen braille ni relieve.\",\n  \"id_categoria\": 2,\n  \"ubicacion_reporte\": \"Edificio 1, elevadores norte y sur\",\n  \"latitud_reporte\": 21.9139,\n  \"longitud_reporte\": -102.3158\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923"
+                  ]
+                },
+                "description": "Con el token de un usuario1. El 923 es un reporte de prueba suyo y sigue en Reportado. Se manda el reporte completo, como al crearlo: lo que no venga se reemplaza (sin coordenadas quedan en null).\n\n**Respuesta esperada: 200 con { \"reporte\": { ... } } con los cambios. Se escribe el historial de tipo edicion.**\n\nDespués de esta petición, \"OrdenActualizacion - 200\" muestra el 923 primero."
+              },
+              "response": []
+            },
+            {
+              "name": "NoEditable - 422",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Baño accesible cerrado con llave\",\n  \"descripcion_reporte\": \"El baño accesible de la biblioteca sigue cerrado.\",\n  \"id_categoria\": 3,\n  \"ubicacion_reporte\": \"Biblioteca central, primer piso\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/922",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "922"
+                  ]
+                },
+                "description": "Con el token del usuario1. El 922 es suyo, pero el operador ya lo pasó a En análisis.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE: solo se edita mientras está en Reportado.**"
+              },
+              "response": []
+            },
+            {
+              "name": "EditarDeOtro - 404",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Intento editar el reporte de otro\",\n  \"descripcion_reporte\": \"Este reporte es de Carlos.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 5\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927"
+                  ]
+                },
+                "description": "Con el token de usuario1. El 927 es de otro usuario2 y está en Reportado, pero no es de usuario1.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO, igual que un reporte que no existe.**"
+              },
+              "response": []
+            },
+            {
+              "name": "CategoriaNoExiste - 400",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Falta señalización en braille en los elevadores\",\n  \"descripcion_reporte\": \"Los botones de los dos elevadores del edificio 1 no tienen braille.\",\n  \"id_categoria\": 99,\n  \"ubicacion_reporte\": \"Edificio 1, elevadores norte y sur\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923"
+                  ]
+                },
+                "description": "Con el token de usuario1. La categoría 99 no existe. El reporte no cambia.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: id_categoria: \"No existe\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "FaltanCampos - 400",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Solo mando el título\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923"
+                  ]
+                },
+                "description": "Con el token de usuario1. La edición pide el reporte completo, no solo lo que cambia.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: descripcion_reporte, id_categoria y ubicacion_reporte con \"Es obligatorio\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorEdita - 403",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"El operador intenta editar\",\n  \"descripcion_reporte\": \"Esto no debería guardarse.\",\n  \"id_categoria\": 2,\n  \"ubicacion_reporte\": \"Edificio 1\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923"
+                  ]
+                },
+                "description": "Con el token del operador. Solo el creador puede editar su reporte.\n\n**Respuesta esperada: 403 con SIN_PERMISO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "EditarSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Sin token\",\n  \"descripcion_reporte\": \"Esto no debería guardarse.\",\n  \"id_categoria\": 2,\n  \"ubicacion_reporte\": \"Edificio 1\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Cancelar",
+          "item": [
+            {
+              "name": "CancelarReporte - 200",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"razon_cancelacion_reporte\": \"Ya pusieron lámparas nuevas en el andador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/930/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "930",
+                    "cancelar"
+                  ]
+                },
+                "description": "Iniciar sesión con usuario que tenga reportes y poner su token en la carpeta. El 930 es de ese usuario está en Reportado.\n\n**Respuesta esperada: 200 con { \"reporte\": { ... } }, cancelado_reporte en true y la razón. No se borra de la BD y se escribe el historial cancelacion.**\n\nCancelar gasta el reporte: si se manda otra vez responde 422. Para repetirla, crea un reporte nuevo y cambia el id de la URL. La razón es opcional: con {} queda en null."
+              },
+              "response": []
+            },
+            {
+              "name": "YaCancelado - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/931/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "931",
+                    "cancelar"
+                  ]
+                },
+                "description": "Con el token del usuario usado anteriormente. El 931 es suyo pero ya estaba cancelado.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE.**"
+              },
+              "response": []
+            },
+            {
+              "name": "NoCancelable - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/929/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "929",
+                    "cancelar"
+                  ]
+                },
+                "description": "Con el token del usuario usado anteriormente. El 929 es suyo, pero el operador ya lo pasó a En análisis: Solo se cancela mientras está en Reportado.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE.**"
+              },
+              "response": []
+            },
+            {
+              "name": "CancelarDeOtro - 404",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "cancelar"
+                  ]
+                },
+                "description": "Con el token del mismo usuario. El 927 es de otro usuario.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO, igual que un reporte que no existe.**"
+              },
+              "response": []
+            },
+            {
+              "name": "RazonMuyLarga - 400",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      "// Arma una razón de 2001 caracteres, uno más del máximo",
+                      "pm.variables.set(\"razonLarga\", \"a\".repeat(2001));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"razon_cancelacion_reporte\": \"{{razonLarga}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "cancelar"
+                  ]
+                },
+                "description": "Con cualquier token de usuario. La razón se arma en Scripts → Pre-request con 2001 caracteres, uno más del máximo de 2000. La validación responde antes de buscar el reporte, así que no cancela nada.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: razon_cancelacion_reporte.**"
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorCancela - 403",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "cancelar"
+                  ]
+                },
+                "description": "Con el token del operador. Solo el creador puede cancelar su reporte.\n\n**Respuesta esperada: 403 con SIN_PERMISO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "CancelarSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "cancelar"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "",
+            "type": "string"
+          }
+        ]
       }
     }
   ]
