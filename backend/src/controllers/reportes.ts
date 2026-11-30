@@ -2,7 +2,13 @@
 
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
-import { crearReporte, listarReportes, type OrdenReportes, type Reporte } from "../db/reportes";
+import {
+  contarReportesPorEstado,
+  crearReporte,
+  listarReportes,
+  type OrdenReportes,
+  type Reporte,
+} from "../db/reportes";
 
 // ----------- FUNCIONES -----------
 
@@ -80,4 +86,17 @@ export async function listar(req: Request, res: Response) {
     },
   );
   res.json({ reportes: reportes.map(reporteRespuesta) });
+}
+
+// GET /reportes/resumen. Arreglo suelto con los 4 estados
+export async function resumen(req: Request, res: Response) {
+  const query = req.validado!.query;
+  const esUsuario = req.usuario!.rol.nombreRol === "usuario";
+
+  const conteos = await contarReportesPorEstado({
+    idUsuario: esUsuario ? req.usuario!.idUsuario : undefined,
+    idCategoria: query.id_categoria as number | undefined,
+    texto: query.q as string | undefined,
+  });
+  res.json(conteos.map((c) => ({ id_estado: c.idEstado, total: c.total })));
 }

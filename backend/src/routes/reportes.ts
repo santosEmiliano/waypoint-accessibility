@@ -1,7 +1,7 @@
 // --------------   RUTAS REPORTES  ----------------------
 import { Router } from "express";
 import { autenticar, requerirRol } from "../auth/middleware";
-import { crear, listar } from "../controllers/reportes";
+import { crear, listar, resumen } from "../controllers/reportes";
 import { esquemas } from "../middlewares/esquemas";
 import { validar } from "../middlewares/validacion";
 
@@ -12,3 +12,7 @@ rutasReportes.post("/", autenticar, requerirRol("usuario"), validar(esquemas.cre
 
 // Ruta para listar los reportes, con filtros y por paginas.
 rutasReportes.get("/", autenticar, validar(esquemas.listarReportes), listar);
+
+// Ruta para el conteo por estado de la pantalla principal
+// Va antes de /:id para que "resumen" no se tome como id
+rutasReportes.get("/resumen", autenticar, validar(esquemas.resumenReportes), resumen);

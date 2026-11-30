@@ -10,6 +10,7 @@ import type { UsuarioPublico } from "../src/db/usuarios";
 const bd = vi.hoisted(() => ({
   crearReporte: vi.fn(),
   listarReportes: vi.fn(),
+  contarReportesPorEstado: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/reportes")>()),
   crearReporte: bd.crearReporte,
   listarReportes: bd.listarReportes,
+  contarReportesPorEstado: bd.contarReportesPorEstado,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -240,5 +242,70 @@ describe("GET /reportes", () => {
 
     expect(res.status).toBe(401);
     expect(bd.listarReportes).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reportes/resumen", () => {
+  beforeEach(() => {
+    bd.contarReportesPorEstado.mockResolvedValue([
+      { idEstado: 1, total: 2 },
+      { idEstado: 2, total: 0 },
+      { idEstado: 3, total: 1 },
+      { idEstado: 4, total: 0 },
+    ]);
+  });
+
+  it("responde 200 con un arreglo suelto de los 4 estados, como lo pidió Santos", async () => {
+    const res = await request(app).get("/reportes/resumen").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { id_estado: 1, total: 2 },
+      { id_estado: 2, total: 0 },
+      { id_estado: 3, total: 1 },
+      { id_estado: 4, total: 0 },
+    ]);
+  });
+
+  it("al usuario solo le cuenta los suyos y al operador los de todos", async () => {
+    await request(app).get("/reportes/resumen").set(tokenAna);
+    await request(app).get("/reportes/resumen").set(tokenOperador);
+
+    expect(bd.contarReportesPorEstado.mock.calls[0]?.[0].idUsuario).toBe(5);
+    expect(bd.contarReportesPorEstado.mock.calls[1]?.[0].idUsuario).toBeUndefined();
+  });
+
+  it("pasa la categoría y el texto", async () => {
+    await request(app).get("/reportes/resumen?id_categoria=1&q=rampa").set(tokenOperador);
+
+    expect(bd.contarReportesPorEstado).toHaveBeenCalledWith({ idUsuario: undefined, idCategoria: 1, texto: "rampa" });
+  });
+
+  it("ignora los filtros que no son del resumen (estado, cancelados y página)", async () => {
+    const res = await request(app)
+      .get("/reportes/resumen?id_estado=2&cancelados=true&limite=5")
+      .set(tokenOperador);
+
+    expect(res.status).toBe(200);
+    expect(bd.contarReportesPorEstado).toHaveBeenCalledWith({
+      idUsuario: undefined,
+      idCategoria: undefined,
+      texto: undefined,
+    });
+  });
+
+  it("responde 400 VALIDACION si la categoría no es un número", async () => {
+    const res = await request(app).get("/reportes/resumen?id_categoria=abc").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["id_categoria"]);
+    expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/resumen");
+
+    expect(res.status).toBe(401);
+    expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
   });
 });
