@@ -12,7 +12,7 @@ MySQL 8.4 con 7 tablas. El esquema lo manejan las migraciones de Prisma (`backen
 | `acuerdos-bd-api.md` | Decisiones de la BD que afectan a la API (roles, contraseñas, estados, evidencias) |
 | `init/01-shadow.sql` | Lo corre Docker la primera vez: crea `waypoint_shadow`, la BD auxiliar que usa `npm run db:migrate` |
 
-El esquema "oficial" son las migraciones de `backend/prisma/migrations/` (`esquema_inicial` y `revision_restricciones`). `waypoint.sql` es una copia para leerlo de corrido o para crear la BD sin Node.
+El esquema "oficial" son las migraciones de `backend/prisma/migrations/` (`esquema_inicial`, `revision_restricciones` y `correo_y_textos`). `waypoint.sql` es una copia para leerlo de corrido o para crear la BD sin Node.
 
 ## Modelo
 
@@ -21,7 +21,7 @@ El esquema "oficial" son las migraciones de `backend/prisma/migrations/` (`esque
 | Tabla | Guarda | Se relaciona con |
 |---|---|---|
 | `roles` | `usuario` y `operador` | `usuarios` |
-| `usuarios` | Cuentas. El correo es único sin importar mayúsculas y la contraseña es un hash de bcrypt | `roles`; crea `reportes`, los atiende como operador, sube `evidencias` y hace movimientos en `historial` |
+| `usuarios` | Cuentas. El correo es único sin importar mayúsculas (pero sí los acentos) y la contraseña es un hash de bcrypt | `roles`; crea `reportes`, los atiende como operador, sube `evidencias` y hace movimientos en `historial` |
 | `categorias` | Tipos de barrera (rampa, elevador, señalización...) | `reportes` |
 | `estados` | Los 4 pasos de un reporte, con su orden: Reportado (1) → En análisis (2) → En atención (3) → Resuelto (4) | `reportes` (estado actual) e `historial` (estado anterior y nuevo) |
 | `reportes` | Cada barrera reportada: texto, ubicación, coordenadas opcionales, estado, operador asignado y si se canceló | `usuarios` (dos veces: creador y operador), `categorias`, `estados` |

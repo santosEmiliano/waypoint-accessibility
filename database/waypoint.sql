@@ -2,7 +2,7 @@
 -- Esquema final de la BD de Waypoint (MySQL 8.4)
 -- -----------------------------------------------------
 -- Es el mismo esquema que dejan las migraciones de Prisma (backend/prisma/migrations/):
--- esquema_inicial + revision_restricciones. Sirve para leer el modelo completo en un solo
+-- esquema_inicial + revision_restricciones + correo_y_textos. Sirve para leer el modelo completo en un solo
 -- archivo o para crear la BD sin Node.
 --
 -- La forma normal de crear la BD es con las migraciones (ver database/README.md):
@@ -33,12 +33,13 @@ CREATE TABLE IF NOT EXISTS `roles` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------
--- usuarios. El correo no distingue mayúsculas (collation _ci) y la contraseña es un hash de bcrypt
+-- usuarios. El correo no distingue mayúsculas pero sí acentos (utf8mb4_0900_as_ci: josé@ y jose@ son
+-- correos distintos) y la contraseña es un hash de bcrypt
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS `usuarios` (
   `id_usuario` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `nombre_usuario` VARCHAR(100) NOT NULL,
-  `correo_usuario` VARCHAR(200) NOT NULL,
+  `correo_usuario` VARCHAR(200) NOT NULL COLLATE utf8mb4_0900_as_ci,
   `contrasena_usuario` VARCHAR(255) NOT NULL,
   `id_rol` TINYINT UNSIGNED NOT NULL,
   `creacion_usuario` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS `usuarios` (
   KEY `fk_usuarios_rol_idx` (`id_rol`),
   CONSTRAINT `fk_usuarios_rol` FOREIGN KEY (`id_rol`) REFERENCES `roles` (`id_rol`)
     ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `chk_usuarios_nombre` CHECK (CHAR_LENGTH(TRIM(`nombre_usuario`)) > 0),
+  CONSTRAINT `chk_usuarios_nombre` CHECK (REGEXP_LIKE(`nombre_usuario`, '[^[:space:]]')),
   CONSTRAINT `chk_usuarios_correo` CHECK (`correo_usuario` LIKE '%_@_%')
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
@@ -110,10 +111,10 @@ CREATE TABLE IF NOT EXISTS `reportes` (
   CONSTRAINT `chk_reportes_coordenadas` CHECK ((`latitud_reporte` IS NULL) = (`longitud_reporte` IS NULL)),
   CONSTRAINT `chk_reportes_latitud` CHECK (`latitud_reporte` BETWEEN -90 AND 90),
   CONSTRAINT `chk_reportes_longitud` CHECK (`longitud_reporte` BETWEEN -180 AND 180),
-  -- Textos sin vacíos ni solo espacios
-  CONSTRAINT `chk_reportes_titulo` CHECK (CHAR_LENGTH(TRIM(`titulo_reporte`)) > 0),
-  CONSTRAINT `chk_reportes_descripcion` CHECK (CHAR_LENGTH(TRIM(`descripcion_reporte`)) > 0),
-  CONSTRAINT `chk_reportes_ubicacion` CHECK (CHAR_LENGTH(TRIM(`ubicacion_reporte`)) > 0),
+  -- Textos con al menos un carácter que no sea espacio, tabulador ni salto de línea
+  CONSTRAINT `chk_reportes_titulo` CHECK (REGEXP_LIKE(`titulo_reporte`, '[^[:space:]]')),
+  CONSTRAINT `chk_reportes_descripcion` CHECK (REGEXP_LIKE(`descripcion_reporte`, '[^[:space:]]')),
+  CONSTRAINT `chk_reportes_ubicacion` CHECK (REGEXP_LIKE(`ubicacion_reporte`, '[^[:space:]]')),
   -- La razón de cancelación solo en un reporte cancelado
   CONSTRAINT `chk_reportes_razon_cancelacion` CHECK (`razon_cancelacion_reporte` IS NULL OR `cancelado_reporte` = 1)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
@@ -136,7 +137,7 @@ CREATE TABLE IF NOT EXISTS `evidencias` (
     ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_evidencias_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`)
     ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `chk_evidencias_ruta` CHECK (CHAR_LENGTH(TRIM(`ruta_evidencia`)) > 0)
+  CONSTRAINT `chk_evidencias_ruta` CHECK (REGEXP_LIKE(`ruta_evidencia`, '[^[:space:]]'))
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------
@@ -175,6 +176,6 @@ CREATE TABLE IF NOT EXISTS `historial` (
   -- Una acción correctiva siempre lleva descripción
   CONSTRAINT `chk_historial_accion_descripcion` CHECK (
     `tipo_historial` <> 'accion_correctiva'
-    OR (`descripcion_historial` IS NOT NULL AND CHAR_LENGTH(TRIM(`descripcion_historial`)) > 0)
+    OR (`descripcion_historial` IS NOT NULL AND REGEXP_LIKE(`descripcion_historial`, '[^[:space:]]'))
   )
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
