@@ -9,12 +9,14 @@ import type { UsuarioPublico } from "../src/db/usuarios";
 
 const bd = vi.hoisted(() => ({
   crearReporte: vi.fn(),
+  listarReportes: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
 vi.mock("../src/db/reportes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/reportes")>()),
   crearReporte: bd.crearReporte,
+  listarReportes: bd.listarReportes,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -171,5 +173,72 @@ describe("POST /reportes", () => {
 
     expect(res.status).toBe(401);
     expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+});
+
+describe("GET /reportes", () => {
+  beforeEach(() => {
+    bd.listarReportes.mockResolvedValue([rampa]);
+  });
+
+  it("responde 200 con los reportes como los pide el contrato", async () => {
+    const res = await request(app).get("/reportes").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reportes: [rampaRespuesta] });
+  });
+
+  it("al usuario solo le busca los suyos", async () => {
+    await request(app).get("/reportes").set(tokenAna);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(expect.objectContaining({ idUsuario: 5 }), expect.anything());
+  });
+
+  it("al operador le busca los de todos", async () => {
+    await request(app).get("/reportes").set(tokenOperador);
+
+    expect(bd.listarReportes.mock.calls[0]?.[0].idUsuario).toBeUndefined();
+  });
+
+  it("pasa los filtros y la página ya convertidos (lo que pidió Santos)", async () => {
+    await request(app)
+      .get("/reportes?id_estado=2&id_categoria=1&q=rampa&cancelados=true&limite=10&desde=20&orden=actualizacion")
+      .set(tokenOperador);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(
+      { idUsuario: undefined, idEstado: 2, idCategoria: 1, texto: "rampa", cancelados: true },
+      { limite: 10, desde: 20, orden: "actualizacion" },
+    );
+  });
+
+  it("sin filtros ni página no manda ninguno (trae todos, del más nuevo al más viejo)", async () => {
+    await request(app).get("/reportes").set(tokenOperador);
+
+    expect(bd.listarReportes).toHaveBeenCalledWith(
+      { idUsuario: undefined, idEstado: undefined, idCategoria: undefined, texto: undefined, cancelados: undefined },
+      { limite: undefined, desde: undefined, orden: undefined },
+    );
+  });
+
+  it.each([
+    ["limite", "limite=101"],
+    ["limite", "limite=0"],
+    ["desde", "desde=-1"],
+    ["orden", "orden=CREACION"],
+    ["id_estado", "id_estado=abc"],
+  ])("responde 400 VALIDACION en %s con ?%s, sin llegar a la BD", async (campo, query) => {
+    const res = await request(app).get(`/reportes?${query}`).set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos)).toEqual([campo]);
+    expect(bd.listarReportes).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes");
+
+    expect(res.status).toBe(401);
+    expect(bd.listarReportes).not.toHaveBeenCalled();
   });
 });

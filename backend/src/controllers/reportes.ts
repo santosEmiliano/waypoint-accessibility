@@ -2,7 +2,7 @@
 
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
-import { crearReporte, type Reporte } from "../db/reportes";
+import { crearReporte, listarReportes, type OrdenReportes, type Reporte } from "../db/reportes";
 
 // ----------- FUNCIONES -----------
 
@@ -58,4 +58,26 @@ export async function crear(req: Request, res: Response) {
   }
 
   res.status(201).json({ reporte: reporteRespuesta(reporte) });
+}
+
+// GET /reportes. El usuario solo recibe sus reportes y el operador todos.
+export async function listar(req: Request, res: Response) {
+  const query = req.validado!.query;
+  const esUsuario = req.usuario!.rol.nombreRol === "usuario";
+
+  const reportes = await listarReportes(
+    {
+      idUsuario: esUsuario ? req.usuario!.idUsuario : undefined,
+      idEstado: query.id_estado as number | undefined,
+      idCategoria: query.id_categoria as number | undefined,
+      texto: query.q as string | undefined,
+      cancelados: query.cancelados as boolean | undefined,
+    },
+    {
+      limite: query.limite as number | undefined,
+      desde: query.desde as number | undefined,
+      orden: query.orden as OrdenReportes | undefined,
+    },
+  );
+  res.json({ reportes: reportes.map(reporteRespuesta) });
 }
