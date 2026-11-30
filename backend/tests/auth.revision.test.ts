@@ -166,6 +166,7 @@ describe("emitirToken y la vigencia de la sesion", () => {
       },
       existe: async () => true,
       borrar: async () => {},
+      cerrarDeUsuario: async () => {},
     };
     return { almacen, guardadas };
   }

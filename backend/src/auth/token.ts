@@ -65,3 +65,11 @@ export async function cerrarSesion(almacen: AlmacenSesiones, token: string): Pro
   const datos = leerToken(token);
   if (datos) await almacen.borrar(datos.idSesion);
 }
+
+// Cierra las demás sesiones del dueño del token y deja abierta la del token. Para PUT /auth/usuario
+// cuando cambia la contraseña: quien la cambió sigue dentro y cualquier otro dispositivo tiene que
+// volver a iniciar sesión. Si el token ya no era válido no hace nada.
+export async function cerrarOtrasSesiones(almacen: AlmacenSesiones, token: string): Promise<void> {
+  const datos = leerToken(token);
+  if (datos) await almacen.cerrarDeUsuario(datos.idUsuario, datos.idSesion);
+}
