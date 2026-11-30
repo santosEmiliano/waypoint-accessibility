@@ -38,10 +38,9 @@ class RepositorioApi implements RepositorioWaypoint {
   // Las fotos tardan más en subir que una petición normal.
   Duration get _esperaSubida => espera * 4;
 
-  String? _token;
-
-  /// El token de la sesión, o null si no hay sesión.
-  String? get token => _token;
+  /// El token de la sesión, o null si no hay sesión. La sesión lo pone al
+  /// abrir la app con el que quedó guardado.
+  String? token;
 
   /// Se llama cuando la API responde que el token ya no sirve
   /// (`401 NO_AUTENTICADO`), para que la app regrese al inicio de sesión.
@@ -60,7 +59,7 @@ class RepositorioApi implements RepositorioWaypoint {
   Map<String, String> _encabezados({bool conCuerpo = false}) => {
     'Accept': 'application/json',
     if (conCuerpo) 'Content-Type': 'application/json; charset=utf-8',
-    if (_token case final token?) 'Authorization': 'Bearer $token',
+    if (token case final token?) 'Authorization': 'Bearer $token',
   };
 
   /// Manda la petición y devuelve el JSON de la respuesta (null si es `204`).
@@ -117,7 +116,7 @@ class RepositorioApi implements RepositorioWaypoint {
                 : 'El servidor no aceptó la petición',
           );
     if (error.esSesionVencida) {
-      _token = null;
+      token = null;
       alVencerSesion?.call();
     }
     throw error;
@@ -137,6 +136,12 @@ class RepositorioApi implements RepositorioWaypoint {
   List<Map<String, dynamic>> _lista(dynamic json, String llave) =>
       _de<List<dynamic>>(json, llave).cast<Map<String, dynamic>>();
 
+  @override
+  Future<void> comprobarServidor() async {
+    // Ruta pública: responde { "estado": "ok" } si el servidor está arriba.
+    await _pedir('GET', '/health');
+  }
+
   // ---------------------------------------------------------------------------
   // Sesión
 
@@ -145,7 +150,7 @@ class RepositorioApi implements RepositorioWaypoint {
       token: _de<String>(json, 'token'),
       usuario: Usuario.desdeJson(_de<Map<String, dynamic>>(json, 'usuario')),
     );
-    _token = acceso.token;
+    token = acceso.token;
     return acceso;
   }
 
@@ -188,9 +193,9 @@ class RepositorioApi implements RepositorioWaypoint {
     try {
       // Invalida el token también en el servidor. Responde 204 aunque el
       // token ya no sirva.
-      if (_token != null) await _pedir('POST', '/auth/logout');
+      if (token != null) await _pedir('POST', '/auth/logout');
     } finally {
-      _token = null;
+      token = null;
     }
   }
 
