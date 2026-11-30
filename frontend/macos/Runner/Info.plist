@@ -30,5 +30,10 @@
 	<string>NSApplication</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Waypoint toma tu ubicación para marcar dónde está la barrera que reportas.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>
