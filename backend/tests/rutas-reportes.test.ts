@@ -13,6 +13,7 @@ const bd = vi.hoisted(() => ({
   contarReportesPorEstado: vi.fn(),
   obtenerReporte: vi.fn(),
   editarReporte: vi.fn(),
+  cancelarReporte: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   contarReportesPorEstado: bd.contarReportesPorEstado,
   obtenerReporte: bd.obtenerReporte,
   editarReporte: bd.editarReporte,
+  cancelarReporte: bd.cancelarReporte,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -463,5 +465,79 @@ describe("PUT /reportes/:id", () => {
 
     expect(res.status).toBe(401);
     expect(bd.editarReporte).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /reportes/:id/cancelar", () => {
+  const cancelado = { ...rampa, canceladoReporte: true, razonCancelacionReporte: "Ya lo repararon" };
+
+  it("responde 200 con el reporte cancelado y la razón", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "ok", reporte: cancelado });
+
+    const res = await request(app)
+      .patch("/reportes/7/cancelar")
+      .set(tokenAna)
+      .send({ razon_cancelacion_reporte: "Ya lo repararon" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.cancelado_reporte).toBe(true);
+    expect(res.body.reporte.razon_cancelacion_reporte).toBe("Ya lo repararon");
+    expect(bd.cancelarReporte).toHaveBeenCalledWith({ idReporte: 7, idUsuario: 5, razon: "Ya lo repararon" });
+  });
+
+  it.each([
+    ["con el cuerpo vacío ({})", {}],
+    ["sin cuerpo", undefined],
+  ])("%s cancela sin razón (queda en null)", async (_caso, cuerpo) => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "ok", reporte: { ...cancelado, razonCancelacionReporte: null } });
+
+    const peticion = request(app).patch("/reportes/7/cancelar").set(tokenAna);
+    const res = await (cuerpo === undefined ? peticion : peticion.send(cuerpo));
+
+    expect(res.status).toBe(200);
+    expect(bd.cancelarReporte).toHaveBeenCalledWith({ idReporte: 7, idUsuario: 5, razon: null });
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe o es de otro usuario", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "no_encontrado" });
+
+    const res = await request(app).patch("/reportes/99/cancelar").set(tokenAna).send({});
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 422 REPORTE_NO_EDITABLE si ya no está en Reportado o ya estaba cancelado", async () => {
+    bd.cancelarReporte.mockResolvedValue({ resultado: "no_editable" });
+
+    const res = await request(app).patch("/reportes/7/cancelar").set(tokenAna).send({});
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("responde 400 VALIDACION si la razón pasa de 2000 caracteres", async () => {
+    const res = await request(app)
+      .patch("/reportes/7/cancelar")
+      .set(tokenAna)
+      .send({ razon_cancelacion_reporte: "a".repeat(2001) });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["razon_cancelacion_reporte"]);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).patch("/reportes/7/cancelar").set(tokenOperador).send({});
+
+    expect(res.status).toBe(403);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).patch("/reportes/7/cancelar").send({});
+
+    expect(res.status).toBe(401);
+    expect(bd.cancelarReporte).not.toHaveBeenCalled();
   });
 });

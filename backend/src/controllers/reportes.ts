@@ -4,6 +4,7 @@
 import type { Request, Response } from "express";
 import { enviarError } from "../errores";
 import {
+  cancelarReporte,
   contarReportesPorEstado,
   crearReporte,
   editarReporte,
@@ -144,6 +145,21 @@ export async function editar(req: Request, res: Response) {
   if (resultado.resultado === "no_encontrado") return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
   if (resultado.resultado === "no_editable") {
     return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede editar: solo se edita mientras está en Reportado");
+  }
+  res.json({ reporte: reporteRespuesta(resultado.reporte) });
+}
+
+// PATCH /reportes/:id/cancelar. No se borra: Queda marcado como cancelado
+export async function cancelar(req: Request, res: Response) {
+  const resultado = await cancelarReporte({
+    idReporte: req.validado!.params.id as number,
+    idUsuario: req.usuario!.idUsuario,
+    razon: req.body.razon_cancelacion_reporte as string | null,
+  });
+
+  if (resultado.resultado === "no_encontrado") return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (resultado.resultado === "no_editable") {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede cancelar: solo se cancela mientras está en Reportado");
   }
   res.json({ reporte: reporteRespuesta(resultado.reporte) });
 }
