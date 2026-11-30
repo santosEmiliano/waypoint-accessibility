@@ -15,6 +15,8 @@ const bd = vi.hoisted(() => ({
   editarReporte: vi.fn(),
   cancelarReporte: vi.fn(),
   asignarReporte: vi.fn(),
+  cambiarEstadoReporte: vi.fn(),
+  listarEstados: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -27,6 +29,11 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   editarReporte: bd.editarReporte,
   cancelarReporte: bd.cancelarReporte,
   asignarReporte: bd.asignarReporte,
+  cambiarEstadoReporte: bd.cambiarEstadoReporte,
+}));
+vi.mock("../src/db/categorias", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/categorias")>()),
+  listarEstados: bd.listarEstados,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -614,5 +621,148 @@ describe("PATCH /reportes/:id/asignar", () => {
 
     expect(res.status).toBe(401);
     expect(bd.asignarReporte).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /reportes/:id/estado", () => {
+  const ESTADOS = [
+    { idEstado: 1, nombreEstado: "Reportado", ordenEstado: 1 },
+    { idEstado: 2, nombreEstado: "En análisis", ordenEstado: 2 },
+    { idEstado: 3, nombreEstado: "En atención", ordenEstado: 3 },
+    { idEstado: 4, nombreEstado: "Resuelto", ordenEstado: 4 },
+  ];
+  const luis = { idUsuario: 12, nombreUsuario: "Luis Pérez" };
+  const enEstado = (orden: number) => ({ ...rampa, operador: luis, estado: ESTADOS[orden - 1] });
+
+  beforeEach(() => {
+    bd.listarEstados.mockResolvedValue(ESTADOS);
+  });
+
+  it("responde 200 al pasar al estado siguiente y manda el comentario al historial", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(1));
+    bd.cambiarEstadoReporte.mockResolvedValue({ actualizadas: 1, reporte: enEstado(2) });
+
+    const res = await request(app)
+      .patch("/reportes/7/estado")
+      .set(tokenOperador)
+      .send({ id_estado: 2, descripcion_historial: "Se revisó en sitio" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.estado).toEqual({ id_estado: 2, nombre_estado: "En análisis", orden_estado: 2 });
+    expect(bd.cambiarEstadoReporte).toHaveBeenCalledWith({
+      idReporte: 7,
+      idUsuario: 12,
+      idEstadoActual: 1,
+      idEstadoNuevo: 2,
+      descripcion: "Se revisó en sitio",
+    });
+  });
+
+  it("sin comentario manda la descripción en null", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(2));
+    bd.cambiarEstadoReporte.mockResolvedValue({ actualizadas: 1, reporte: enEstado(3) });
+
+    await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 3 });
+
+    expect(bd.cambiarEstadoReporte).toHaveBeenCalledWith(expect.objectContaining({ descripcion: null }));
+  });
+
+  it.each([
+    ["se salta un paso", 1, 3],
+    ["retrocede", 3, 2],
+    ["regresa al inicio", 2, 1],
+    ["ya está Resuelto", 4, 3],
+  ])("responde 422 TRANSICION_INVALIDA si %s", async (_caso, actual, nuevo) => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(actual));
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: nuevo });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("TRANSICION_INVALIDA");
+    expect(bd.cambiarEstadoReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 409 ESTADO_DESACTUALIZADO si ya está en el estado que se pide (doble clic)", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(2));
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.codigo).toBe("ESTADO_DESACTUALIZADO");
+    expect(bd.cambiarEstadoReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 409 ESTADO_DESACTUALIZADO si otro cambio se adelantó antes del UPDATE", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(1));
+    bd.cambiarEstadoReporte.mockResolvedValue({ actualizadas: 0, reporte: null });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.codigo).toBe("ESTADO_DESACTUALIZADO");
+  });
+
+  it("responde 403 SIN_PERMISO si el operador no es el asignado", async () => {
+    bd.obtenerReporte.mockResolvedValue({ ...enEstado(1), operador: { idUsuario: 30, nombreUsuario: "Otra Operadora" } });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe("SIN_PERMISO");
+  });
+
+  it("responde 403 SIN_PERMISO si nadie ha tomado el reporte", async () => {
+    bd.obtenerReporte.mockResolvedValue({ ...rampa, operador: null });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(403);
+  });
+
+  it("responde 422 REPORTE_NO_EDITABLE si está cancelado", async () => {
+    bd.obtenerReporte.mockResolvedValue({ ...enEstado(1), canceladoReporte: true });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("responde 400 VALIDACION si el estado no existe", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(1));
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 9 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.campos).toEqual({ id_estado: "No existe" });
+  });
+
+  it("responde 400 VALIDACION si falta id_estado, sin llegar a la BD", async () => {
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({});
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["id_estado"]);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 404 NO_ENCONTRADO si no existe", async () => {
+    bd.obtenerReporte.mockResolvedValue(null);
+
+    const res = await request(app).patch("/reportes/99/estado").set(tokenOperador).send({ id_estado: 2 });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un usuario", async () => {
+    const res = await request(app).patch("/reportes/7/estado").set(tokenAna).send({ id_estado: 2 });
+
+    expect(res.status).toBe(403);
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).patch("/reportes/7/estado").send({ id_estado: 2 });
+
+    expect(res.status).toBe(401);
   });
 });

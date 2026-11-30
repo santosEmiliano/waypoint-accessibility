@@ -2,9 +2,11 @@
 
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
+import { listarEstados } from "../db/categorias";
 import { enviarError } from "../errores";
 import {
   asignarReporte,
+  cambiarEstadoReporte,
   cancelarReporte,
   contarReportesPorEstado,
   crearReporte,
@@ -181,4 +183,46 @@ export async function asignar(req: Request, res: Response) {
     return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede tomar: está cancelado o Resuelto");
   }
   return enviarError(res, 409, "REPORTE_YA_ASIGNADO", "Otro operador ya tomó este reporte");
+}
+
+// PATCH /reportes/:id/estado. Sirve para que solo el operador asignado pueda pasar al estado siguiente 
+export async function cambiarEstado(req: Request, res: Response) {
+  const idReporte = req.validado!.params.id as number;
+  const idOperador = req.usuario!.idUsuario;
+  const cuerpo = req.body as Record<string, unknown>;
+
+  const reporte = await obtenerReporte(idReporte);
+  if (!reporte) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (reporte.operador?.idUsuario !== idOperador) {
+    return enviarError(res, 403, "SIN_PERMISO", "Solo el operador asignado puede cambiar el estado");
+  }
+  if (reporte.canceladoReporte) {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte está cancelado");
+  }
+
+  const nuevo = (await listarEstados()).find((e) => e.idEstado === cuerpo.id_estado);
+  if (!nuevo) {
+    return res.status(400).json({
+      error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_estado: "No existe" } },
+    });
+  }
+  // Validcaion para el reporte igual al actual, lo que quiere decir que alguien ya lo movió ahí o fue un doble clic
+  if (nuevo.ordenEstado === reporte.estado.ordenEstado) {
+    return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El reporte ya está en ese estado. Vuelve a consultarlo");
+  }
+  if (nuevo.ordenEstado !== reporte.estado.ordenEstado + 1) {
+    return enviarError(res, 422, "TRANSICION_INVALIDA", "Solo se puede pasar al estado siguiente");
+  }
+
+  const { actualizadas, reporte: cambiado } = await cambiarEstadoReporte({
+    idReporte,
+    idUsuario: idOperador,
+    idEstadoActual: reporte.estado.idEstado,
+    idEstadoNuevo: nuevo.idEstado,
+    descripcion: cuerpo.descripcion_historial as string | null,
+  });
+  if (actualizadas === 0) {
+    return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El estado del reporte cambió. Vuelve a consultarlo");
+  }
+  res.json({ reporte: reporteRespuesta(cambiado!) });
 }
