@@ -5,6 +5,7 @@ import '../componentes/encabezado_web.dart';
 import '../modelos/reporte.dart';
 import '../rutas/destinos.dart';
 import '../servicios/sesion.dart';
+import '../tema/colores_waypoint.dart';
 import 'acceso.dart';
 import 'administracion.dart';
 import 'detalle.dart';
@@ -157,12 +158,16 @@ class _EstadoArmazon extends State<Armazon> {
     void alElegir(int i) => _elegir(destinos[i], i);
 
     // IndexedStack deja cada sección cargada al cambiar de una a otra.
-    final contenido = IndexedStack(
-      index: _indice,
-      children: [
-        for (var i = 0; i < destinos.length; i++)
-          _seccion(destinos[i], destinos, i == _indice),
-      ],
+    // Encima de todo, el aviso cuando no hay conexión.
+    final contenido = _ConAvisoDeConexion(
+      sesion: widget.sesion,
+      child: IndexedStack(
+        index: _indice,
+        children: [
+          for (var i = 0; i < destinos.length; i++)
+            _seccion(destinos[i], destinos, i == _indice),
+        ],
+      ),
     );
 
     return LayoutBuilder(
@@ -208,6 +213,88 @@ class _EstadoArmazon extends State<Armazon> {
               ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Pone arriba el aviso de que no hay conexión mientras no haya. Las pantallas
+/// siguen mostrando lo último que se guardó.
+class _ConAvisoDeConexion extends StatelessWidget {
+  const _ConAvisoDeConexion({required this.sesion, required this.child});
+
+  final Sesion sesion;
+  final Widget child;
+
+  Future<void> _reintentar(BuildContext context) async {
+    final mensajes = ScaffoldMessenger.of(context);
+    if (await sesion.reintentarConexion()) return;
+    mensajes
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Todavía no hay conexión con el servidor'),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: sesion.sinConexion,
+      child: child,
+      builder: (context, sinConexion, hijo) {
+        if (!sinConexion) return hijo!;
+        final c = context.colores;
+        final texto = Theme.of(context).textTheme;
+        return Column(
+          children: [
+            Material(
+              color: c.tinta,
+              child: SafeArea(
+                bottom: false,
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.cloud_off,
+                            color: c.suelo,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Sin conexión. Ves lo último que se guardó.',
+                            style: texto.bodyMedium!.copyWith(color: c.suelo),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _reintentar(context),
+                          style: TextButton.styleFrom(foregroundColor: c.guia),
+                          child: const Text('Reintentar'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // El aviso ya cubre la barra de estado.
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: hijo!,
+              ),
+            ),
+          ],
         );
       },
     );
