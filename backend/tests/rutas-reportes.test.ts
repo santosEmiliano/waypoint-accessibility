@@ -1,0 +1,175 @@
+// Rutas de los reportes (#30) con la app real. Sin BD ni Redis: se simulan las funciones de la BD y las sesiones
+import request from "supertest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { crearAlmacenMemoria } from "../src/auth/sesiones";
+import { emitirToken } from "../src/auth/token";
+import { Prisma } from "../src/generated/prisma/client";
+import type { Reporte } from "../src/db/reportes";
+import type { UsuarioPublico } from "../src/db/usuarios";
+
+const bd = vi.hoisted(() => ({
+  crearReporte: vi.fn(),
+  buscarUsuarioPorId: vi.fn(),
+}));
+
+vi.mock("../src/db/reportes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/reportes")>()),
+  crearReporte: bd.crearReporte,
+}));
+vi.mock("../src/db/usuarios", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/usuarios")>()),
+  buscarUsuarioPorId: bd.buscarUsuarioPorId,
+}));
+vi.mock("../src/redis", () => ({ obtenerRedis: async () => ({}) }));
+vi.mock("../src/auth/sesiones", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
+  crearAlmacenRedis: () => almacen,
+}));
+
+const { default: app } = await import("../src/app");
+
+let almacen = crearAlmacenMemoria();
+
+const ana: UsuarioPublico = {
+  idUsuario: 5,
+  nombreUsuario: "Ana López",
+  correoUsuario: "ana@ejemplo.com",
+  creacionUsuario: new Date("2026-11-19T18:30:00Z"),
+  rol: { idRol: 1, nombreRol: "usuario" },
+};
+
+const operador: UsuarioPublico = {
+  idUsuario: 12,
+  nombreUsuario: "Luis Pérez",
+  correoUsuario: "luis@ejemplo.com",
+  creacionUsuario: new Date("2026-11-19T18:30:00Z"),
+  rol: { idRol: 2, nombreRol: "operador" },
+};
+
+// Como lo devuelve la BD
+const rampa: Reporte = {
+  idReporte: 7,
+  tituloReporte: "Rampa rota en el edificio 1",
+  descripcionReporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  ubicacionReporte: "Edificio 1, entrada norte",
+  latitudReporte: new Prisma.Decimal("21.913560"),
+  longitudReporte: new Prisma.Decimal("-102.315020"),
+  canceladoReporte: false,
+  razonCancelacionReporte: null,
+  creacionReporte: new Date("2026-11-19T18:30:00Z"),
+  actualizacionReporte: new Date("2026-11-19T18:30:00Z"),
+  categoria: { idCategoria: 1, nombreCategoria: "Rampas y accesos" },
+  estado: { idEstado: 1, nombreEstado: "Reportado", ordenEstado: 1 },
+  usuario: { idUsuario: 5, nombreUsuario: "Ana López" },
+  operador: null,
+};
+
+// Como lo pide el contrato (docs/api.md, "Cómo se ve un reporte")
+const rampaRespuesta = {
+  id_reporte: 7,
+  titulo_reporte: "Rampa rota en el edificio 1",
+  descripcion_reporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  ubicacion_reporte: "Edificio 1, entrada norte",
+  latitud_reporte: 21.91356,
+  longitud_reporte: -102.31502,
+  cancelado_reporte: false,
+  razon_cancelacion_reporte: null,
+  creacion_reporte: "2026-11-19T18:30:00.000Z",
+  actualizacion_reporte: "2026-11-19T18:30:00.000Z",
+  categoria: { id_categoria: 1, nombre_categoria: "Rampas y accesos" },
+  estado: { id_estado: 1, nombre_estado: "Reportado", orden_estado: 1 },
+  usuario: { id_usuario: 5, nombre_usuario: "Ana López" },
+  operador: null,
+};
+
+const cuerpoRampa = {
+  titulo_reporte: "Rampa rota en el edificio 1",
+  descripcion_reporte: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+  id_categoria: 1,
+  ubicacion_reporte: "Edificio 1, entrada norte",
+  latitud_reporte: 21.91356,
+  longitud_reporte: -102.31502,
+};
+
+let tokenAna: Record<string, string>;
+let tokenOperador: Record<string, string>;
+
+beforeAll(() => {
+  process.env.JWT_SECRET = "secreto-de-pruebas-0123456789";
+});
+
+beforeEach(async () => {
+  almacen = crearAlmacenMemoria();
+  for (const funcion of Object.values(bd)) funcion.mockReset();
+  bd.buscarUsuarioPorId.mockImplementation(async (id: number) => (id === operador.idUsuario ? operador : ana));
+  tokenAna = { Authorization: `Bearer ${await emitirToken(almacen, ana.idUsuario)}` };
+  tokenOperador = { Authorization: `Bearer ${await emitirToken(almacen, operador.idUsuario)}` };
+});
+
+describe("POST /reportes", () => {
+  it("responde 201 con el reporte como lo pide el contrato", async () => {
+    bd.crearReporte.mockResolvedValue(rampa);
+
+    const res = await request(app).post("/reportes").set(tokenAna).send(cuerpoRampa);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ reporte: rampaRespuesta });
+    expect(bd.crearReporte).toHaveBeenCalledWith({
+      idUsuario: 5,
+      titulo: "Rampa rota en el edificio 1",
+      descripcion: "La rampa de la entrada norte tiene una grieta y una parte hundida.",
+      idCategoria: 1,
+      ubicacion: "Edificio 1, entrada norte",
+      latitud: 21.91356,
+      longitud: -102.31502,
+    });
+  });
+
+  it("sin coordenadas las manda en null", async () => {
+    bd.crearReporte.mockResolvedValue({ ...rampa, latitudReporte: null, longitudReporte: null });
+    const { latitud_reporte, longitud_reporte, ...sinCoordenadas } = cuerpoRampa;
+
+    const res = await request(app).post("/reportes").set(tokenAna).send(sinCoordenadas);
+
+    expect(res.status).toBe(201);
+    expect(res.body.reporte.latitud_reporte).toBeNull();
+    expect(bd.crearReporte).toHaveBeenCalledWith(expect.objectContaining({ latitud: null, longitud: null }));
+  });
+
+  it("responde 400 VALIDACION con los campos que faltan, sin llegar a la BD", async () => {
+    const res = await request(app).post("/reportes").set(tokenAna).send({ titulo_reporte: "Rampa" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos)).toEqual(
+      expect.arrayContaining(["descripcion_reporte", "id_categoria", "ubicacion_reporte"]),
+    );
+    expect(bd.crearReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 400 VALIDACION en id_categoria si la categoría no existe (llave foránea)", async () => {
+    bd.crearReporte.mockRejectedValue(Object.assign(new Error("llave foránea"), { code: "P2003" }));
+
+    const res = await request(app).post("/reportes").set(tokenAna).send({ ...cuerpoRampa, id_categoria: 99 });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_categoria: "No existe" } },
+    });
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un operador", async () => {
+    const res = await request(app).post("/reportes").set(tokenOperador).send(cuerpoRampa);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.codigo).toBe("SIN_PERMISO");
+    expect(bd.crearReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).post("/reportes").send(cuerpoRampa);
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.codigo).toBe("NO_AUTENTICADO");
+  });
+});
