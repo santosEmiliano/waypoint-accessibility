@@ -17,6 +17,7 @@ const bd = vi.hoisted(() => ({
   asignarReporte: vi.fn(),
   cambiarEstadoReporte: vi.fn(),
   listarEstados: vi.fn(),
+  contarEvidenciasPorTipo: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -34,6 +35,10 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
 vi.mock("../src/db/categorias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/categorias")>()),
   listarEstados: bd.listarEstados,
+}));
+vi.mock("../src/db/evidencias", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/evidencias")>()),
+  contarEvidenciasPorTipo: bd.contarEvidenciasPorTipo,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -680,6 +685,38 @@ describe("PATCH /reportes/:id/estado", () => {
     expect(res.status).toBe(422);
     expect(res.body.error.codigo).toBe("TRANSICION_INVALIDA");
     expect(bd.cambiarEstadoReporte).not.toHaveBeenCalled();
+  });
+
+  it("responde 200 al pasar a Resuelto si tiene foto de atención", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(3));
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 1, atencion: 1 });
+    bd.cambiarEstadoReporte.mockResolvedValue({ actualizadas: 1, reporte: enEstado(4) });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 4 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.reporte.estado.id_estado).toBe(4);
+    expect(bd.contarEvidenciasPorTipo).toHaveBeenCalledWith(7);
+  });
+
+  it("responde 422 FALTA_EVIDENCIA_ATENCION al pasar a Resuelto sin foto de atención", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(3));
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 2, atencion: 0 });
+
+    const res = await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 4 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("FALTA_EVIDENCIA_ATENCION");
+    expect(bd.cambiarEstadoReporte).not.toHaveBeenCalled();
+  });
+
+  it("no revisa las fotos si el estado nuevo no es Resuelto", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(2));
+    bd.cambiarEstadoReporte.mockResolvedValue({ actualizadas: 1, reporte: enEstado(3) });
+
+    await request(app).patch("/reportes/7/estado").set(tokenOperador).send({ id_estado: 3 });
+
+    expect(bd.contarEvidenciasPorTipo).not.toHaveBeenCalled();
   });
 
   it("responde 409 ESTADO_DESACTUALIZADO si ya está en el estado que se pide (doble clic)", async () => {

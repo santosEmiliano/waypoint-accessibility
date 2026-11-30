@@ -4,6 +4,7 @@
 import type { Request, Response } from "express";
 import { listarEstados } from "../db/categorias";
 import { enviarError } from "../errores";
+import { contarEvidenciasPorTipo } from "../db/evidencias";
 import {
   asignarReporte,
   cambiarEstadoReporte,
@@ -212,6 +213,10 @@ export async function cambiarEstado(req: Request, res: Response) {
   }
   if (nuevo.ordenEstado !== reporte.estado.ordenEstado + 1) {
     return enviarError(res, 422, "TRANSICION_INVALIDA", "Solo se puede pasar al estado siguiente");
+  }
+  // Para marcarlo como Resuelto tiene que haber al menos una foto de atención
+  if (nuevo.ordenEstado === ORDEN_ESTADO_FINAL && (await contarEvidenciasPorTipo(idReporte)).atencion === 0) {
+    return enviarError(res, 422, "FALTA_EVIDENCIA_ATENCION", "Sube una foto de la atención antes de marcarlo como Resuelto");
   }
 
   const { actualizadas, reporte: cambiado } = await cambiarEstadoReporte({
