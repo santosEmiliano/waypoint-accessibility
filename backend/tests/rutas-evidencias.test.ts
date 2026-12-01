@@ -22,6 +22,7 @@ const carpeta = vi.hoisted(() => {
 const bd = vi.hoisted(() => ({
   obtenerReporte: vi.fn(),
   guardarEvidencia: vi.fn(),
+  listarEvidencias: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
 vi.mock("../src/db/evidencias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/evidencias")>()),
   guardarEvidencia: bd.guardarEvidencia,
+  listarEvidencias: bd.listarEvidencias,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -259,6 +261,78 @@ describe("POST /reportes/:id/evidencias", () => {
 
   it("responde 401 NO_AUTENTICADO sin token", async () => {
     const res = await request(app).post("/reportes/7/evidencias").attach("imagen", jpeg, "foto.jpg");
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /reportes/:id/evidencias", () => {
+  const fotos = [
+    evidenciaGuardada({ idUsuario: 5, tipo: "reporte", ruta: "/uploads/una.jpg" }),
+    { ...evidenciaGuardada({ idUsuario: 12, tipo: "atencion", ruta: "/uploads/dos.jpg" }), idEvidencia: 40 },
+  ];
+
+  it("responde 200 con las fotos de los dos tipos como las pide el contrato", async () => {
+    bd.listarEvidencias.mockResolvedValue(fotos);
+
+    const res = await request(app).get("/reportes/7/evidencias").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body.evidencias).toEqual([
+      {
+        id_evidencia: 31,
+        tipo_evidencia: "reporte",
+        ruta_evidencia: "/uploads/una.jpg",
+        creacion_evidencia: "2026-11-19T18:32:00.000Z",
+        usuario: { id_usuario: 5, nombre_usuario: "Ana López" },
+      },
+      {
+        id_evidencia: 40,
+        tipo_evidencia: "atencion",
+        ruta_evidencia: "/uploads/dos.jpg",
+        creacion_evidencia: "2026-11-19T18:32:00.000Z",
+        usuario: { id_usuario: 12, nombre_usuario: "Luis Pérez" },
+      },
+    ]);
+  });
+
+  it("al usuario solo lo busca entre sus reportes y al operador entre todos", async () => {
+    bd.listarEvidencias.mockResolvedValue([]);
+
+    await request(app).get("/reportes/7/evidencias").set(tokenAna);
+    await request(app).get("/reportes/7/evidencias").set(tokenOperador);
+
+    expect(bd.listarEvidencias).toHaveBeenNthCalledWith(1, 7, { idUsuario: 5 });
+    expect(bd.listarEvidencias).toHaveBeenNthCalledWith(2, 7, { idUsuario: undefined });
+  });
+
+  it("responde 200 con la lista vacía si el reporte no tiene fotos", async () => {
+    bd.listarEvidencias.mockResolvedValue([]);
+
+    const res = await request(app).get("/reportes/7/evidencias").set(tokenOperador);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ evidencias: [] });
+  });
+
+  it("responde 404 NO_ENCONTRADO si el reporte no existe o es de otro usuario", async () => {
+    bd.listarEvidencias.mockResolvedValue(null);
+
+    const res = await request(app).get("/reportes/99/evidencias").set(tokenAna);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 400 VALIDACION si el id no es un número", async () => {
+    const res = await request(app).get("/reportes/abc/evidencias").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(bd.listarEvidencias).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/7/evidencias");
 
     expect(res.status).toBe(401);
   });

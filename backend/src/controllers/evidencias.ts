@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
-import { guardarEvidencia, type Evidencia, type TipoEvidencia } from "../db/evidencias";
+import { guardarEvidencia, listarEvidencias, type Evidencia, type TipoEvidencia } from "../db/evidencias";
 import { obtenerReporte, ORDEN_ESTADO_INICIAL, ORDENES_CON_ACCIONES } from "../db/reportes";
 import { enviarError } from "../errores";
 import { CARPETA_UPLOADS } from "../middlewares/subida";
@@ -80,4 +80,14 @@ export async function subir(req: Request, res: Response) {
     await unlink(destino).catch(() => {});
     throw error;
   }
+}
+
+// GET /reportes/:id/evidencias. Sirve para listar las fotos
+export async function listar(req: Request, res: Response) {
+  const esUsuario = req.usuario!.rol.nombreRol === "usuario";
+  const evidencias = await listarEvidencias(req.validado!.params.id as number, {
+    idUsuario: esUsuario ? req.usuario!.idUsuario : undefined,
+  });
+  if (!evidencias) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  res.json({ evidencias: evidencias.map(evidenciaRespuesta) });
 }
