@@ -2150,7 +2150,8 @@
                     "927",
                     "estado"
                   ]
-                }
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó, que esté en En atención y que no tenga ninguna foto de la atención. Se pide Resuelto.\n\n**Respuesta esperada: 422 con FALTA_EVIDENCIA_ATENCION: para marcarlo como Resuelto primero hay que subir la foto de la atención.**"
               },
               "response": []
             },
@@ -2180,7 +2181,8 @@
                     "921",
                     "estado"
                   ]
-                }
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó, que esté en En atención y que ya tenga al menos una foto de la atención (se sube con \"SubirFotoAtencion - 201\" de Peticiones evidencias). Se pide Resuelto.\n\n**Respuesta esperada: 200 con el reporte en Resuelto (orden_estado: 4).**\n\nDespués de esta petición el reporte ya no se puede mover, así que para volver a probarla hay que usar otro reporte."
               },
               "response": []
             }
@@ -2215,7 +2217,8 @@
                     "927",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó y que esté en En análisis o En atención. En el cuerpo va lo que se hizo en descripcion_historial.\n\n**Respuesta esperada: 201 con { \"historial\": { ... } } y tipo_historial: \"accion_correctiva\". El estado del reporte no cambia.**"
               },
               "response": []
             },
@@ -2245,7 +2248,8 @@
                     "921",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Con el token del operador. En la URL va el id de un reporte del operador que ya esté Resuelto (o cancelado).\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE: las acciones solo se registran en En análisis o En atención.**"
               },
               "response": []
             },
@@ -2275,7 +2279,8 @@
                     "923",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Con el token del operador. En la URL va el id de un reporte que el operador no ha tomado (o que tomó otro operador).\n\n**Respuesta esperada: 403 con SIN_PERMISO: solo el operador asignado puede registrar acciones.**"
               },
               "response": []
             },
@@ -2305,7 +2310,8 @@
                     "99999",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Con el token del operador. En la URL va un id que no exista.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO.**"
               },
               "response": []
             },
@@ -2335,7 +2341,8 @@
                     "927",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Con el token del operador. Se manda el JSON vacío, sin descripcion_historial.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: descripcion_historial: \"Es obligatorio\".**"
               },
               "response": []
             },
@@ -2368,7 +2375,8 @@
                     "927",
                     "acciones"
                   ]
-                }
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
               },
               "response": []
             }
