@@ -722,9 +722,9 @@ Las tres rutas son solo para el rol `operador`. Un `usuario` recibe `403 SIN_PER
 
 Sin cuerpo. El operador de la sesión toma el reporte. Respuesta `200`: `{ "reporte": { ... } }` con `operador` lleno. Se escribe el historial de tipo `asignacion`.
 
-Si el reporte ya era de ese mismo operador, responde `200` sin cambios.
+Si el reporte ya era de ese mismo operador, responde `200` sin cambios, salvo que se haya cancelado o ya esté Resuelto.
 
-Errores: `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
+Errores: `400 VALIDACION` (el id no es un número válido), `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
 
 #### `PATCH /reportes/:id/estado`
 

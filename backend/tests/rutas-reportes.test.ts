@@ -595,6 +595,8 @@ describe("PATCH /reportes/:id/asignar", () => {
   it.each([
     ["cancelado", { ...rampa, canceladoReporte: true }],
     ["Resuelto", { ...rampa, estado: { idEstado: 4, nombreEstado: "Resuelto", ordenEstado: 4 } }],
+    // El creador lo canceló después de que este operador lo tomó
+    ["cancelado aunque ya era suyo", { ...asignado, canceladoReporte: true }],
   ])("responde 422 REPORTE_NO_EDITABLE si está %s", async (_caso, reporte) => {
     bd.asignarReporte.mockResolvedValue({ actualizadas: 0, reporte: null });
     bd.obtenerReporte.mockResolvedValue(reporte);

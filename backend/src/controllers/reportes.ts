@@ -3,9 +3,9 @@
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
 import { listarEstados } from "../db/categorias";
-import { enviarError } from "../errores";
 import { contarEvidenciasPorTipo } from "../db/evidencias";
 import type { FilaHistorial } from "../db/historial";
+import { enviarError } from "../errores";
 import {
   asignarReporte,
   cambiarEstadoReporte,
@@ -186,7 +186,7 @@ export async function cancelar(req: Request, res: Response) {
   res.json({ reporte: reporteRespuesta(resultado.reporte) });
 }
 
-// PATCH /reportes/:id/asignar. El operador el reporte si no esta asignado.
+// PATCH /reportes/:id/asignar. El operador toma el reporte si no esta asignado.
 export async function asignar(req: Request, res: Response) {
   const idReporte = req.validado!.params.id as number;
   const idOperador = req.usuario!.idUsuario;
@@ -196,14 +196,15 @@ export async function asignar(req: Request, res: Response) {
 
   const actual = await obtenerReporte(idReporte);
   if (!actual) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
-  if (actual.operador?.idUsuario === idOperador) return res.json({ reporte: reporteRespuesta(actual) });
+  // El creador puede cancelarlo aunque ya lo haya tomado un operador
   if (actual.canceladoReporte || actual.estado.ordenEstado === ORDEN_ESTADO_FINAL) {
     return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede tomar: está cancelado o Resuelto");
   }
+  if (actual.operador?.idUsuario === idOperador) return res.json({ reporte: reporteRespuesta(actual) });
   return enviarError(res, 409, "REPORTE_YA_ASIGNADO", "Otro operador ya tomó este reporte");
 }
 
-// PATCH /reportes/:id/estado. Sirve para que solo el operador asignado pueda pasar al estado siguiente 
+// PATCH /reportes/:id/estado. Sirve para que solo el operador asignado pueda pasar al estado siguiente
 export async function cambiarEstado(req: Request, res: Response) {
   const idReporte = req.validado!.params.id as number;
   const idOperador = req.usuario!.idUsuario;
@@ -224,7 +225,7 @@ export async function cambiarEstado(req: Request, res: Response) {
       error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_estado: "No existe" } },
     });
   }
-  // Validcaion para el reporte igual al actual, lo que quiere decir que alguien ya lo movió ahí o fue un doble clic
+  // Validacion para el reporte igual al actual, lo que quiere decir que alguien ya lo movio ahi o fue un doble clic
   if (nuevo.ordenEstado === reporte.estado.ordenEstado) {
     return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El reporte ya está en ese estado. Vuelve a consultarlo");
   }
