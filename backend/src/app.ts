@@ -5,6 +5,7 @@ import { sanitizar } from './middlewares/sanitizacion';
 import {rutasAuth} from './routes/auth'
 import { rutasCatalogos } from './routes/catalogos';
 import { rutasReportes } from './routes/reportes';
+import { rutasEvidencias } from './routes/evidencias';
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.get('/health', (req, res) => {
 app.use('/auth', rutasAuth);
 app.use(rutasCatalogos);
 app.use('/reportes', rutasReportes);
+app.use('/reportes', rutasEvidencias);
 
 // Siempre al final, después de las rutas
 app.use(rutaNoEncontrada);
