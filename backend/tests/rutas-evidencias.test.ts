@@ -1,5 +1,5 @@
 // Rutas de las evidencias (#45) con la app real. Sin BD ni Redis; las fotos se escriben en una carpeta temporal
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -335,5 +335,41 @@ describe("GET /reportes/:id/evidencias", () => {
     const res = await request(app).get("/reportes/7/evidencias");
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /uploads/<archivo>", () => {
+  const nombre = "3f2b8c1e-9a4d-4e7b-b1c2-5d6e7f8a9b0c.jpg";
+
+  it("devuelve la imagen tal cual como image/jpeg, sin token", async () => {
+    writeFileSync(path.join(carpeta, nombre), jpeg);
+
+    const res = await request(app).get(`/uploads/${nombre}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toBe("image/jpeg");
+    expect(Buffer.from(res.body)).toEqual(jpeg);
+  });
+
+  it("responde 404 NO_ENCONTRADO si la imagen no existe", async () => {
+    const res = await request(app).get(`/uploads/${nombre}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("no deja salir de la carpeta con ../", async () => {
+    const res = await request(app).get("/uploads/..%2f..%2fpackage.json");
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("no lista la carpeta", async () => {
+    writeFileSync(path.join(carpeta, nombre), jpeg);
+
+    const res = await request(app).get("/uploads/");
+
+    expect(res.status).toBe(404);
   });
 });
