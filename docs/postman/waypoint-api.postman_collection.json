@@ -1697,6 +1697,515 @@
           }
         ]
       }
+    },
+    {
+      "name": "Peticiones evidencias",
+      "item": [
+        {
+          "name": "Usuario",
+          "item": [
+            {
+              "name": "Subir",
+              "item": [
+                {
+                  "name": "SubirSinToken - 401",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". Esta petición tiene Authorization en No Auth, así que no usa el token de la carpeta.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirMuyGrande - 413",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-grande.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\", pero con una foto JPEG que pese más de MAX_UPLOAD_MB del .env (5 MB en el ejemplo).\n\n**Respuesta esperada: 413 con ARCHIVO_DEMASIADO_GRANDE**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirFotoReporte - 201",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Se necesita el token de un usuario en la carpeta \"Usuario\" (iniciar sesión con \"LoginCorrecto - 200\" usando la cuenta de un usuario y pegar el token en la carpeta). En la URL va el id de un reporte suyo que siga en Reportado.\n\nPara la foto: Postman solo lee archivos que estén en su carpeta de trabajo (App settings → General → Working directory, por ejemplo C:\\Users\\<usuario>\\Postman\\files). Hay que poner ahí una foto JPEG, una PNG y una JPEG de más de 5 MB, y en Body → form-data, en el campo imagen, elegir la foto con Select Files desde esa carpeta. Si sale un aviso amarillo junto al archivo es porque está fuera de esa carpeta y la petición falla con 400. No se recomienda activar \"Read files outside working directory\", porque deja que cualquier colección lea cualquier archivo de la computadora.\n\n**Respuesta esperada: 201 con { \"evidencia\": {...} }, tipo_evidencia: \"reporte\" y ruta_evidencia con un nombre nuevo que genera el servidor, no el de la foto.**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirPng - 415",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.png"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\", pero en el campo imagen va una imagen PNG. El servidor revisa el contenido del archivo y no la extensión, así que también falla si se le cambia el nombre a .jpg.\n\n**Respuesta esperada: 415 con TIPO_ARCHIVO_INVALIDO**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirSinImagen - 400",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "descripcion",
+                          "type": "text",
+                          "value": "foto de la rampa"
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Se manda el form-data sin el campo imagen, solo con un texto.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: imagen: \"Es obligatoria\"**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirEnAnalisis - 422",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/922/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "922",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte del mismo usuario que ya esté en En análisis o más adelante. El usuario solo puede subir fotos mientras su reporte está en Reportado.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "SubirReporteAjeno - 404",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/927/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "927",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte de otro usuario. Responde 404 y no 403, igual que en el detalle, para no decir que el reporte existe.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO**"
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
+              "name": "Ver",
+              "item": [
+                {
+                  "name": "VerFotos - 200",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Con el token del usuario en la carpeta \"Usuario\". En la URL va el id de un reporte suyo. Sin cuerpo.\n\n**Respuesta esperada: 200 con { \"evidencias\": [...] }, de la más antigua a la más reciente, con las fotos de los dos tipos. Si el reporte no tiene fotos responde la lista vacía.**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "FotosReporteAjeno - 404",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/927/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "927",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Con el token del usuario. En la URL va el id de un reporte de otro usuario.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO, igual que si no existiera.**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "VerFotosSinToken - 401",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO**"
+                  },
+                  "response": []
+                }
+              ]
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Operador",
+          "item": [
+            {
+              "name": "Subir",
+              "item": [
+                {
+                  "name": "SubirFotoAtencion - 201",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/928/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "928",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Se necesita el token del operador en la carpeta \"Operador\" (iniciar sesión con \"LoginCorrecto - 200\" con la cuenta del operador y pegar el token en la carpeta). La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte que ese operador ya tomó y que esté en En análisis o En atención.\n\n**Respuesta esperada: 201 con { \"evidencia\": {...} } y tipo_evidencia: \"atencion\"**\n\nCon esta foto ya se puede marcar el reporte como Resuelto."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "OperadorNoAsignado - 403",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/923/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "923",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte que el operador no ha tomado (o que tomó otro operador).\n\n**Respuesta esperada: 403 con SIN_PERMISO**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "OperadorResuelto - 422",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "imagen",
+                          "type": "file",
+                          "src": [
+                            "foto-prueba.jpg"
+                          ]
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/921/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "921",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte del operador que ya esté Resuelto. Las fotos de la atención solo se suben en En análisis o En atención.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE**"
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
+              "name": "Ver",
+              "item": [
+                {
+                  "name": "VerFotosOperador - 200",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/928/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "928",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Con el token del operador en la carpeta \"Operador\". En la URL va el id de cualquier reporte: el operador ve las fotos de todos. Sin cuerpo.\n\n**Respuesta esperada: 200 con { \"evidencias\": [...] }. Si ya se subió la foto con \"SubirFotoAtencion - 201\", sale con tipo_evidencia: \"atencion\".**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "FotosNoExiste - 404",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:3000/reportes/99999/evidencias",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "reportes",
+                        "99999",
+                        "evidencias"
+                      ]
+                    },
+                    "description": "Con el token del operador. En la URL va un id que no exista.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO**"
+                  },
+                  "response": []
+                }
+              ]
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
