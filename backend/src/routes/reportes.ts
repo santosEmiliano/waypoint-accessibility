@@ -1,7 +1,7 @@
 // --------------   RUTAS REPORTES  ----------------------
 import { Router } from "express";
 import { autenticar, requerirRol, soloOperador } from "../auth/middleware";
-import { asignar, cambiarEstado, cancelar, crear, detalle, editar, listar, resumen } from "../controllers/reportes";
+import { asignar, cambiarEstado, cancelar, crear, detalle, editar, listar, registrarAccion, resumen } from "../controllers/reportes";
 import { esquemas } from "../middlewares/esquemas";
 import { validar } from "../middlewares/validacion";
 
@@ -31,3 +31,6 @@ rutasReportes.patch("/:id/asignar", autenticar, soloOperador, validar(esquemas.i
 
 // Ruta para pasar un reporte al estado siguiente.
 rutasReportes.patch("/:id/estado", autenticar, soloOperador, validar(esquemas.cambiarEstado), cambiarEstado);
+
+// Ruta para registrar una accion correctiva en el historial.
+rutasReportes.post("/:id/acciones", autenticar, soloOperador, validar(esquemas.accionCorrectiva), registrarAccion);

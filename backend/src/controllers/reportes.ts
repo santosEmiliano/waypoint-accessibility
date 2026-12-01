@@ -5,6 +5,7 @@ import type { Request, Response } from "express";
 import { listarEstados } from "../db/categorias";
 import { enviarError } from "../errores";
 import { contarEvidenciasPorTipo } from "../db/evidencias";
+import type { FilaHistorial } from "../db/historial";
 import {
   asignarReporte,
   cambiarEstadoReporte,
@@ -15,6 +16,7 @@ import {
   listarReportes,
   obtenerReporte,
   ORDEN_ESTADO_FINAL,
+  registrarAccionCorrectiva,
   type OrdenReportes,
   type Reporte,
 } from "../db/reportes";
@@ -44,6 +46,21 @@ export function reporteRespuesta(reporte: Reporte) {
     operador: reporte.operador
       ? { id_usuario: reporte.operador.idUsuario, nombre_usuario: reporte.operador.nombreUsuario }
       : null,
+  };
+}
+
+// Renglón del historial con la forma de GET /reportes/:id/historial
+export function historialRespuesta(fila: FilaHistorial) {
+  const estado = (e: FilaHistorial["estadoNuevo"]) =>
+    e ? { id_estado: e.idEstado, nombre_estado: e.nombreEstado, orden_estado: e.ordenEstado } : null;
+  return {
+    id_historial: fila.idHistorial,
+    tipo_historial: fila.tipoHistorial,
+    estado_anterior: estado(fila.estadoAnterior),
+    estado_nuevo: estado(fila.estadoNuevo),
+    descripcion_historial: fila.descripcionHistorial,
+    creacion_historial: fila.creacionHistorial.toISOString(),
+    usuario: { id_usuario: fila.usuario.idUsuario, nombre_usuario: fila.usuario.nombreUsuario },
   };
 }
 
@@ -230,4 +247,22 @@ export async function cambiarEstado(req: Request, res: Response) {
     return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El estado del reporte cambió. Vuelve a consultarlo");
   }
   res.json({ reporte: reporteRespuesta(cambiado!) });
+}
+
+// POST /reportes/:id/acciones. Solo el operador asignado puede registrar la accion
+export async function registrarAccion(req: Request, res: Response) {
+  const resultado = await registrarAccionCorrectiva({
+    idReporte: req.validado!.params.id as number,
+    idOperador: req.usuario!.idUsuario,
+    descripcion: req.body.descripcion_historial as string,
+  });
+
+  if (resultado.resultado === "no_encontrado") return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (resultado.resultado === "sin_permiso") {
+    return enviarError(res, 403, "SIN_PERMISO", "Solo el operador asignado puede registrar acciones");
+  }
+  if (resultado.resultado === "no_editable") {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "Solo se registran acciones en En análisis o En atención");
+  }
+  res.status(201).json({ historial: historialRespuesta(resultado.historial) });
 }

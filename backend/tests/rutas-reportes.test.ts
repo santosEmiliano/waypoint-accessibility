@@ -16,6 +16,7 @@ const bd = vi.hoisted(() => ({
   cancelarReporte: vi.fn(),
   asignarReporte: vi.fn(),
   cambiarEstadoReporte: vi.fn(),
+  registrarAccionCorrectiva: vi.fn(),
   listarEstados: vi.fn(),
   contarEvidenciasPorTipo: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("../src/db/reportes", async (importOriginal) => ({
   cancelarReporte: bd.cancelarReporte,
   asignarReporte: bd.asignarReporte,
   cambiarEstadoReporte: bd.cambiarEstadoReporte,
+  registrarAccionCorrectiva: bd.registrarAccionCorrectiva,
 }));
 vi.mock("../src/db/categorias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/categorias")>()),
@@ -799,6 +801,83 @@ describe("PATCH /reportes/:id/estado", () => {
 
   it("responde 401 NO_AUTENTICADO sin token", async () => {
     const res = await request(app).patch("/reportes/7/estado").send({ id_estado: 2 });
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /reportes/:id/acciones", () => {
+  const fila = {
+    idHistorial: 140,
+    tipoHistorial: "accion_correctiva",
+    descripcionHistorial: "Se colocó una rampa temporal",
+    creacionHistorial: new Date("2026-11-30T18:00:00Z"),
+    estadoAnterior: null,
+    estadoNuevo: null,
+    usuario: { idUsuario: 12, nombreUsuario: "Luis Pérez" },
+  };
+
+  it("responde 201 con el renglón del historial", async () => {
+    bd.registrarAccionCorrectiva.mockResolvedValue({ resultado: "ok", historial: fila });
+
+    const res = await request(app)
+      .post("/reportes/7/acciones")
+      .set(tokenOperador)
+      .send({ descripcion_historial: "Se colocó una rampa temporal" });
+
+    expect(res.status).toBe(201);
+    expect(res.body.historial).toEqual({
+      id_historial: 140,
+      tipo_historial: "accion_correctiva",
+      estado_anterior: null,
+      estado_nuevo: null,
+      descripcion_historial: "Se colocó una rampa temporal",
+      creacion_historial: "2026-11-30T18:00:00.000Z",
+      usuario: { id_usuario: 12, nombre_usuario: "Luis Pérez" },
+    });
+    expect(bd.registrarAccionCorrectiva).toHaveBeenCalledWith({
+      idReporte: 7,
+      idOperador: 12,
+      descripcion: "Se colocó una rampa temporal",
+    });
+  });
+
+  it.each([
+    ["no_encontrado", 404, "NO_ENCONTRADO"],
+    ["sin_permiso", 403, "SIN_PERMISO"],
+    ["no_editable", 422, "REPORTE_NO_EDITABLE"],
+  ])("si la BD responde %s responde %i %s", async (resultado, status, codigo) => {
+    bd.registrarAccionCorrectiva.mockResolvedValue({ resultado });
+
+    const res = await request(app)
+      .post("/reportes/7/acciones")
+      .set(tokenOperador)
+      .send({ descripcion_historial: "Se colocó una rampa temporal" });
+
+    expect(res.status).toBe(status);
+    expect(res.body.error.codigo).toBe(codigo);
+  });
+
+  it("responde 400 VALIDACION sin descripción, sin llegar a la BD", async () => {
+    const res = await request(app).post("/reportes/7/acciones").set(tokenOperador).send({});
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["descripcion_historial"]);
+    expect(bd.registrarAccionCorrectiva).not.toHaveBeenCalled();
+  });
+
+  it("responde 403 SIN_PERMISO si lo intenta un usuario", async () => {
+    const res = await request(app)
+      .post("/reportes/7/acciones")
+      .set(tokenAna)
+      .send({ descripcion_historial: "Se colocó una rampa temporal" });
+
+    expect(res.status).toBe(403);
+    expect(bd.registrarAccionCorrectiva).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).post("/reportes/7/acciones").send({ descripcion_historial: "Algo" });
 
     expect(res.status).toBe(401);
   });
