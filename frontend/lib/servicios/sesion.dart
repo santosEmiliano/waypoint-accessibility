@@ -7,6 +7,7 @@ import '../modelos/usuario.dart';
 import 'almacen_local.dart';
 import 'config_api.dart';
 import 'error_api.dart';
+import 'preferencias.dart';
 import 'repositorio_api.dart';
 import 'repositorio_con_cache.dart';
 import 'repositorio_falso.dart';
@@ -20,8 +21,9 @@ import 'repositorio_waypoint.dart';
 /// la conexión.
 class Sesion {
   /// Sin [repositorio] usa la API, o los datos de ejemplo si la app se
-  /// compiló con `--dart-define=DATOS_FALSOS=true`. Sin [almacen] la sesión y
-  /// la caché se guardan con shared_preferences, solo cuando se usa la API.
+  /// compiló con `--dart-define=DATOS_FALSOS=true`. Sin [almacen] se guarda
+  /// con shared_preferences: las preferencias siempre, y la sesión y la caché
+  /// solo cuando se usa la API.
   factory Sesion({
     RepositorioWaypoint? repositorio,
     AlmacenLocal? almacen,
@@ -30,16 +32,24 @@ class Sesion {
     final base =
         repositorio ??
         (ConfigApi.datosFalsos ? RepositorioFalso() : RepositorioApi());
-    final guardarEn =
-        almacen ??
-        (repositorio == null && base is RepositorioApi
-            ? AlmacenPreferencias()
-            : null);
-    return Sesion._(base, guardarEn, intervaloReintento);
+    final enTelefono =
+        almacen ?? (repositorio == null ? AlmacenPreferencias() : null);
+    final sesionYCache =
+        almacen ?? (base is RepositorioApi ? enTelefono : null);
+    return Sesion._(
+      base,
+      sesionYCache,
+      Preferencias(enTelefono),
+      intervaloReintento,
+    );
   }
 
-  Sesion._(RepositorioWaypoint base, this._almacen, this._intervaloReintento)
-    : _api = base is RepositorioApi ? base : null {
+  Sesion._(
+    RepositorioWaypoint base,
+    this._almacen,
+    this.preferencias,
+    this._intervaloReintento,
+  ) : _api = base is RepositorioApi ? base : null {
     final almacen = _almacen;
     _cache = almacen == null
         ? null
@@ -50,6 +60,9 @@ class Sesion {
   }
 
   late final RepositorioWaypoint repositorio;
+
+  /// El tema y el tamaño del texto. No se borran al cerrar sesión.
+  final Preferencias preferencias;
 
   final RepositorioApi? _api;
   final AlmacenLocal? _almacen;
