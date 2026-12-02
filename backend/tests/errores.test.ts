@@ -77,7 +77,7 @@ describe('un error de la petición que no contemplamos', () => {
     const res = await request(crearApp()).get('/peticion-rara');
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: { codigo: 'VALIDACION', mensaje: 'No se pudo leer la petición' } });
+    expect(res.body).toEqual({ error: { codigo: 'VALIDACION', mensaje: 'No se pudo leer la petición', campos: {} } });
   });
 
   it('deja una sola línea de aviso en el log, no un error', async () => {

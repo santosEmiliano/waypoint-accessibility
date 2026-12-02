@@ -260,7 +260,8 @@ La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con 
 | Método | Ruta | Quién | Para qué | Issue |
 |---|---|---|---|---|
 | `POST` | `/reportes` | `usuario` | Crear un reporte con título, categoría, descripción y ubicación. Nace en Reportado | #30 |
-| `GET` | `/reportes` | Autenticado | Un solo endpoint: el `usuario` recibe solo los suyos y el `operador` recibe todos. Filtros opcionales: `?id_estado=&id_categoria=&q=&cancelados=` | #30 |
+| `GET` | `/reportes` | Autenticado | Un solo endpoint: el `usuario` recibe solo los suyos y el `operador` recibe todos. Filtros opcionales: `?id_estado=&id_categoria=&q=&cancelados=`, y por páginas con `?limite=&desde=&orden=` | #30 |
+| `GET` | `/reportes/resumen` | Autenticado | Cuántos reportes hay en cada estado, para la pantalla principal. Con los mismos permisos que el listado | #30 |
 | `GET` | `/reportes/:id` | Creador u `operador` | Detalle del reporte | #30 |
 | `PUT` | `/reportes/:id` | Creador, solo en Reportado | Modificar el reporte. Cuando el operador lo empieza a analizar ya no se puede editar | #30 |
 | `PATCH` | `/reportes/:id/cancelar` | Creador, solo en Reportado | Cancelar el reporte, con una razón opcional. No se borra de la BD: solo queda marcado como cancelado | #30 |
@@ -495,7 +496,7 @@ Respuesta `201`: `{ "reporte": { ... } }` con la forma de arriba, en estado Repo
 
 Las fotos se suben después con `POST /reportes/:id/evidencias`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (un operador intenta crear un reporte).
+Errores: `400 VALIDACION` (también si `id_categoria` no existe: `campos` trae `"id_categoria": "No existe"`), `403 SIN_PERMISO` (un operador intenta crear un reporte).
 
 #### `GET /reportes`
 
@@ -508,7 +509,17 @@ Sin cuerpo. Filtros opcionales en la URL, que se pueden combinar:
 | `q` | Texto que aparezca en el título, la descripción o la ubicación |
 | `cancelados` | Con `true` devuelve solo los reportes cancelados (por ejemplo, para una pestaña de "Cancelados"). Sin este filtro no se incluyen |
 
-Ejemplo: `GET /reportes?id_estado=2&q=rampa`
+La lista se puede pedir por páginas, para que la app no traiga todos los reportes de un golpe:
+
+| Parámetro | Para qué |
+|---|---|
+| `limite` | Cuántos devolver, de 1 a 100. Sin él devuelve todos |
+| `desde` | Cuántos saltarse, 0 o más. La página `n` (empezando en 0) es `desde = n * limite`. Si pasa del total, responde `{ "reportes": [] }` |
+| `orden` | `creacion` (por defecto): los creados más recientemente primero. `actualizacion`: los que cambiaron más recientemente primero (una edición, un cambio de estado o una acción correctiva) |
+
+Con la misma fecha va primero el id más alto, así que al pasar de página no se repite ni se salta ningún reporte. Si mientras tanto se crea o se mueve uno, la lista se recorre y un reporte puede salir repetido o no salir; para evitarlo basta con recargar desde la primera página al volver a la lista.
+
+Ejemplos: `GET /reportes?id_estado=2&q=rampa` y `GET /reportes?limite=10&desde=20&orden=actualizacion`
 
 Respuesta `200`, con los más recientes primero:
 
@@ -522,13 +533,39 @@ Respuesta `200`, con los más recientes primero:
 
 Cada elemento tiene la forma completa de un reporte; en el ejemplo se recortó. Por defecto no incluye los reportes cancelados; se piden con `?cancelados=true`. El `usuario` solo recibe los suyos y el `operador` recibe todos.
 
+Errores: `400 VALIDACION` (un filtro con formato inválido, un `limite` mayor a 100 o un `orden` que no sea `creacion` ni `actualizacion`).
+
+#### `GET /reportes/resumen`
+
+Para los conteos de la pantalla principal sin traer todos los reportes. Sin cuerpo. Filtros opcionales:
+
+| Parámetro | Filtra por |
+|---|---|
+| `id_categoria` | Categoría |
+| `q` | Texto que aparezca en el título, la descripción o la ubicación |
+
+Respuesta `200`: un arreglo con los 4 estados en su orden, aunque alguno esté en 0:
+
+```json
+[
+  { "id_estado": 1, "total": 2 },
+  { "id_estado": 2, "total": 0 },
+  { "id_estado": 3, "total": 1 },
+  { "id_estado": 4, "total": 0 }
+]
+```
+
+- No cuenta los reportes cancelados.
+- El `usuario` solo cuenta los suyos y el `operador` cuenta todos.
+- `id_estado`, `cancelados` y los de la página no aplican aquí: si se mandan, se ignoran.
+
 Errores: `400 VALIDACION` (un filtro con formato inválido).
 
 #### `GET /reportes/:id`
 
 Sin cuerpo. Respuesta `200`: `{ "reporte": { ... } }` con la forma de arriba. Si el reporte está cancelado, se devuelve igual con `cancelado_reporte` en `true`.
 
-Errores: `404 NO_ENCONTRADO` (no existe, o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es un número, o la URL está mal escrita, como `/reportes/%`: responde `"La URL no es válida"`), `404 NO_ENCONTRADO` (no existe, o es de otro usuario).
 
 #### `PUT /reportes/:id`
 
@@ -549,7 +586,7 @@ Respuesta `200`: `{ "reporte": { ... } }` con los cambios. Se escribe el histori
 
 La actualización lleva la condición del estado en el `WHERE`: si un operador lo pasó a En análisis mientras se editaba, no se aplica y responde `422`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (un operador intenta editar), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE`.
+Errores: `400 VALIDACION` (también si `id_categoria` no existe), `403 SIN_PERMISO` (un operador intenta editar), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE`.
 
 #### `PATCH /reportes/:id/cancelar`
 
@@ -604,7 +641,7 @@ Quién puede subir y de qué tipo queda la foto (la app no manda el tipo):
 
 Respuesta `201`: `{ "evidencia": { ... } }` con la forma de arriba.
 
-Errores: `400 VALIDACION` (no viene el campo `imagen`), `403 SIN_PERMISO` (no es el creador ni el operador asignado), `404 NO_ENCONTRADO`, `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo).
+Errores: `400 VALIDACION` (no viene el campo `imagen`, viene en otro campo, vienen dos fotos o el id no es válido), `403 SIN_PERMISO` (es un operador que no tiene asignado el reporte), `404 NO_ENCONTRADO` (el reporte no existe o, para un usuario, es de otra persona; igual que en el detalle, para no revelar que existe), `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo).
 
 #### `GET /reportes/:id/evidencias`
 
@@ -621,13 +658,15 @@ Sin cuerpo. Respuesta `200`, con las fotos de los dos tipos de la más antigua a
 
 Cada elemento tiene la forma completa de una evidencia; en el ejemplo se recortó.
 
-Errores: `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es válido), `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
 
 #### `GET /uploads/<archivo>`
 
 Devuelve la imagen tal cual (no JSON), con el tipo `image/jpeg`.
 
 Es pública: no pide token, para que la app la muestre igual en web, iPhone y escritorio sin mandar el token en cada imagen. Nadie llega a una foto sin su enlace, porque el nombre es un UUID generado al azar que solo aparece en `ruta_evidencia`, y esa ruta solo la reciben quienes pueden ver el reporte.
+
+Se manda con `Cache-Control: public, max-age=2592000, immutable` (30 días): como el nombre nunca se repite, la app puede guardarla y no volver a pedirla.
 
 Errores: `404 NO_ENCONTRADO`.
 
@@ -675,7 +714,7 @@ Sin cuerpo. Solo el creador o un operador. Respuesta `200`, de lo más antiguo a
 
 El historial no se modifica ni se borra. La app puede filtrarlo por tipo si solo quiere mostrar, por ejemplo, los cambios de estado.
 
-Errores: `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es válido), `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
 
 ### Administración
 
@@ -685,9 +724,9 @@ Las tres rutas son solo para el rol `operador`. Un `usuario` recibe `403 SIN_PER
 
 Sin cuerpo. El operador de la sesión toma el reporte. Respuesta `200`: `{ "reporte": { ... } }` con `operador` lleno. Se escribe el historial de tipo `asignacion`.
 
-Si el reporte ya era de ese mismo operador, responde `200` sin cambios.
+Si el reporte ya era de ese mismo operador, responde `200` sin cambios, salvo que se haya cancelado o ya esté Resuelto.
 
-Errores: `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
+Errores: `400 VALIDACION` (el id no es un número válido), `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
 
 #### `PATCH /reportes/:id/estado`
 
@@ -713,12 +752,15 @@ La API compara el estado que manda la app con el actual:
 | Igual al actual (alguien ya lo movió ahí) | `409 ESTADO_DESACTUALIZADO`: la app vuelve a consultar el reporte |
 | Se salta un paso, retrocede, o el reporte ya está Resuelto | `422 TRANSICION_INVALIDA` |
 | Resuelto, sin ninguna foto de tipo `atencion` | `422 FALTA_EVIDENCIA_ATENCION` |
+| Un estado que no existe | `400 VALIDACION` con `campos: { "id_estado": "No existe" }` |
+
+Si el reporte está cancelado, responde `422 REPORTE_NO_EDITABLE` sin importar el estado que se pida.
 
 La app manda el estado de destino, en lugar de pedir "el siguiente", para que una pantalla desactualizada o un doble clic no avancen el reporte dos veces.
 
 Respuesta `200`: `{ "reporte": { ... } }` con el estado nuevo.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `409 ESTADO_DESACTUALIZADO`, `422 TRANSICION_INVALIDA`, `422 FALTA_EVIDENCIA_ATENCION`.
+Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `409 ESTADO_DESACTUALIZADO`, `422 REPORTE_NO_EDITABLE` (está cancelado), `422 TRANSICION_INVALIDA`, `422 FALTA_EVIDENCIA_ATENCION`.
 
 #### `POST /reportes/:id/acciones`
 
@@ -734,7 +776,7 @@ Solo el operador asignado, mientras el reporte está en En análisis o En atenci
 
 Respuesta `201`: `{ "historial": { ... } }` con el renglón creado, de tipo `accion_correctiva`, con la forma de `GET /reportes/:id/historial`. No cambia el estado.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE` (el reporte no está en En análisis ni en En atención).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE` (está cancelado o no está en En análisis ni en En atención).
 
 ## Concurrencia
 

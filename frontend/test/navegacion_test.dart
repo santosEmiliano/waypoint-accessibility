@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:waypoint/aplicacion.dart';
 import 'package:waypoint/componentes/dock_flotante.dart';
 import 'package:waypoint/componentes/encabezado_web.dart';
+import 'package:waypoint/pantallas/detalle.dart';
 import 'package:waypoint/servicios/repositorio_falso.dart';
 import 'package:waypoint/servicios/sesion.dart';
 
@@ -49,6 +50,34 @@ void main() {
       expect(find.text(nombre), findsOneWidget);
     }
     expect(find.text('Bandeja'), findsNothing);
+  });
+
+  testWidgets('con el teclado abierto el detalle usa todo el espacio', (
+    tester,
+  ) async {
+    usarPantalla(tester, 390, 844);
+    await entrarComoOperador(tester);
+    await tester.tap(find.text('Bandeja'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rampa rota en el edificio 1'));
+    await tester.pumpAndSettle();
+
+    // Sale el teclado, como al escribir la nota para el recorrido.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    // El alto del teclado se resta una sola vez: antes quedaba una franja.
+    final detalle = find.descendant(
+      of: find.byType(PantallaDetalle),
+      matching: find.byType(CustomScrollView),
+    );
+    expect(tester.getSize(detalle).height, 844 - 336);
+    expect(find.byType(DockFlotante), findsNothing);
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(DockFlotante), findsOneWidget);
   });
 
   testWidgets('el operador ve la Bandeja en lugar de Nuevo', (tester) async {

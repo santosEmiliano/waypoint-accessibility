@@ -63,3 +63,10 @@ String? validarRazonCancelacion(String? texto) {
   if ((texto?.trim().length ?? 0) > 2000) return 'Usa máximo 2000 caracteres';
   return null;
 }
+
+/// La nota del operador para el recorrido.
+String? validarNota(String? texto) => _validarTexto(
+  texto,
+  siFalta: 'Escribe qué hiciste o qué sigue',
+  maximo: 2000,
+);
