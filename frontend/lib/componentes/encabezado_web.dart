@@ -11,11 +11,16 @@ class EncabezadoWeb extends StatelessWidget {
     required this.destinos,
     required this.indice,
     required this.alElegir,
+    this.alActualizar,
   });
 
   final List<Destino> destinos;
   final int indice;
   final ValueChanged<int> alElegir;
+
+  /// El botón Actualizar de la computadora, que no tiene acelerómetro para
+  /// agitar. Sin esto no se muestra.
+  final VoidCallback? alActualizar;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +72,13 @@ class EncabezadoWeb extends StatelessWidget {
               ),
               icon: Icon(destinos[i].icono),
               label: Text(destinos[i].etiquetaLarga ?? destinos[i].etiqueta),
+            ),
+          if (alActualizar != null)
+            IconButton(
+              onPressed: alActualizar,
+              tooltip: 'Actualizar',
+              color: c.dockActivo,
+              icon: const Icon(Icons.refresh),
             ),
           if (perfil != -1)
             TextButton.icon(

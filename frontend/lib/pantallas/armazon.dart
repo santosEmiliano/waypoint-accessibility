@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../componentes/dock_flotante.dart';
 import '../componentes/encabezado_web.dart';
 import '../modelos/reporte.dart';
 import '../rutas/destinos.dart';
+import '../servicios/dispositivo.dart';
 import '../servicios/sesion.dart';
 import '../tema/colores_waypoint.dart';
 import 'acceso.dart';
@@ -19,9 +23,12 @@ const double anchoEscritorio = 840;
 
 /// Marco con la navegación de la app, el dock en el celular, encabezado en web y escritorio.
 class Armazon extends StatefulWidget {
-  const Armazon({super.key, required this.sesion});
+  const Armazon({super.key, required this.sesion, this.dispositivo});
 
   final Sesion sesion;
+
+  /// Sin uno, usa el teléfono de verdad.
+  final Dispositivo? dispositivo;
 
   @override
   State<Armazon> createState() => _EstadoArmazon();
@@ -36,6 +43,9 @@ class _EstadoArmazon extends State<Armazon> {
 
   final _navegadores = <Seccion, GlobalKey<NavigatorState>>{};
 
+  late final Dispositivo _dispositivo = widget.dispositivo ?? Dispositivo();
+  StreamSubscription<void>? _agitaciones;
+
   GlobalKey<NavigatorState> _navegador(Seccion seccion) =>
       _navegadores.putIfAbsent(seccion, GlobalKey<NavigatorState>.new);
 
@@ -48,10 +58,12 @@ class _EstadoArmazon extends State<Armazon> {
   void initState() {
     super.initState();
     widget.sesion.sesionVencida.addListener(_alVencerSesion);
+    _agitaciones = _dispositivo.agitaciones.listen((_) => _alAgitar());
   }
 
   @override
   void dispose() {
+    _agitaciones?.cancel();
     widget.sesion.sesionVencida.removeListener(_alVencerSesion);
     _paradaPedida.dispose();
     super.dispose();
@@ -72,6 +84,26 @@ class _EstadoArmazon extends State<Armazon> {
           content: Text('Tu sesión terminó. Vuelve a iniciar sesión.'),
         ),
       );
+  }
+
+  // Vuelve a pedir los datos de Inicio, Reportes y la Bandeja.
+  void _actualizar() {
+    widget.sesion.avisarCambio();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Actualizando…'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+  }
+
+  // Agitar el teléfono actualiza, pero no con el formulario abierto encima.
+  void _alAgitar() {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    HapticFeedback.mediumImpact();
+    _actualizar();
   }
 
   Widget _pagina(Seccion seccion, List<Destino> destinos) {
@@ -183,6 +215,7 @@ class _EstadoArmazon extends State<Armazon> {
                   destinos: destinos,
                   indice: _indice,
                   alElegir: alElegir,
+                  alActualizar: _actualizar,
                 ),
                 Expanded(child: contenido),
               ],

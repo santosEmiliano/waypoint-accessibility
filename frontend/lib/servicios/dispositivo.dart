@@ -1,6 +1,11 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+import 'detector_sacudida.dart';
 
 /// Una foto que se eligió o se tomó, lista para subirse.
 class FotoElegida {
@@ -37,7 +42,8 @@ class ErrorUbicacion implements Exception {
   final bool irAAjustes;
 }
 
-/// Lo que el formulario le pide al teléfono: la cámara, la galería y el GPS.
+/// Lo que la app le pide al teléfono: la cámara, la galería, el GPS y el
+/// acelerómetro.
 ///
 /// Las pantallas lo reciben por constructor para que en las pruebas se pueda
 /// cambiar por uno falso, igual que el repositorio.
@@ -129,4 +135,27 @@ class Dispositivo {
   }
 
   Future<void> abrirAjustes() => Geolocator.openAppSettings();
+
+  /// Solo los teléfonos tienen un acelerómetro que sirva para esto. En web y en
+  /// escritorio la pantalla se actualiza con el botón Actualizar. Tampoco en
+  /// las pruebas (`flutter test`), donde no existe el sensor.
+  bool get tieneAcelerometro =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android) &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// Emite un evento cada vez que se agita el teléfono. Sin acelerómetro no
+  /// emite nada.
+  Stream<void> get agitaciones {
+    if (!tieneAcelerometro) return const Stream<void>.empty();
+    final detector = DetectorDeSacudida();
+    return userAccelerometerEventStream(
+          samplingPeriod: SensorInterval.gameInterval,
+        )
+        // Si el sensor falla, la app sigue funcionando sin agitar.
+        .handleError((Object _) {})
+        .where((e) => detector.registrar(e.x, e.y, e.z, DateTime.now()))
+        .map((_) {});
+  }
 }
