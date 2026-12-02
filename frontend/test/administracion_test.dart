@@ -148,8 +148,11 @@ void main() {
       );
       expect(boton(tester, 'Marcar como resuelto').onPressed, isNull);
 
+      expect(find.text('Este reporte no tiene fotos'), findsOneWidget);
       await tocar(tester, find.text('Tomar foto de atención'));
       expect(find.text('Se subió la foto de la atención'), findsOneWidget);
+      // La foto nueva aparece arriba sin volver a abrir el reporte.
+      expect(find.text('Este reporte no tiene fotos'), findsNothing);
       expect(boton(tester, 'Marcar como resuelto').onPressed, isNotNull);
 
       // Pide confirmar porque ya no se puede regresar.

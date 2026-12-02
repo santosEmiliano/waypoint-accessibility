@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:waypoint/pantallas/detalle.dart';
+import 'package:waypoint/pantallas/visor_fotos.dart';
 import 'package:waypoint/servicios/sesion.dart';
 import 'package:waypoint/tema/tema_waypoint.dart';
 
@@ -111,6 +113,106 @@ void main() {
       find.bySemanticsLabel(RegExp('^Foto de la atención, 2 de 2')),
       findsOneWidget,
     );
+  });
+
+  group('foto a pantalla completa', () {
+    Finder dentroDelVisor(Finder f) =>
+        find.descendant(of: find.byType(PantallaVisorFotos), matching: f);
+
+    testWidgets('al tocar una foto se abre grande y se cierra', (tester) async {
+      await abrirDetalle(tester, 3);
+      expect(find.byType(PantallaVisorFotos), findsNothing);
+
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PantallaVisorFotos), findsOneWidget);
+      expect(dentroDelVisor(find.text('1 de 2')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PantallaVisorFotos), findsNothing);
+    });
+
+    testWidgets('se pasa a la foto de la atención con el dedo', (tester) async {
+      await abrirDetalle(tester, 3);
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      await tester.fling(
+        dentroDelVisor(find.byType(PageView)),
+        const Offset(-300, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(dentroDelVisor(find.text('Atención · 2 de 2')), findsOneWidget);
+    });
+
+    testWidgets('con doble toque se acerca y con otro se aleja', (
+      tester,
+    ) async {
+      await abrirDetalle(tester, 3);
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      double escala() => tester
+          .widget<InteractiveViewer>(
+            dentroDelVisor(find.byType(InteractiveViewer)).first,
+          )
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      final foto = dentroDelVisor(find.byType(InteractiveViewer)).first;
+
+      expect(escala(), 1);
+      await tester.tap(foto);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(foto);
+      await tester.pumpAndSettle();
+      expect(escala(), closeTo(2.5, 0.01));
+
+      // Acercada, arrastrar mueve la foto y no pasa a la siguiente.
+      await tester.fling(foto, const Offset(-300, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(dentroDelVisor(find.text('1 de 2')), findsOneWidget);
+
+      await tester.tap(foto);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(foto);
+      await tester.pumpAndSettle();
+      expect(escala(), 1);
+    });
+
+    testWidgets('la tecla Esc la cierra', (tester) async {
+      await abrirDetalle(tester, 3);
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PantallaVisorFotos), findsNothing);
+    });
+
+    testWidgets('el lector de pantalla sabe que se puede abrir', (
+      tester,
+    ) async {
+      final semantica = tester.ensureSemantics();
+      await abrirDetalle(tester, 3);
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(RegExp('^Foto del reporte'))),
+        matchesSemantics(
+          label: 'Foto del reporte, 1 de 2',
+          hint: 'Toca para verla en grande',
+          isImage: true,
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      semantica.dispose();
+    });
   });
 
   testWidgets('un reporte resuelto dice que ya se resolvió', (tester) async {
