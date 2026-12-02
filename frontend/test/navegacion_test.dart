@@ -150,13 +150,15 @@ void main() {
     expect(find.text('Ana López'), findsOneWidget);
   });
 
-  testWidgets('Salir regresa al inicio de sesión', (tester) async {
+  testWidgets('Cerrar sesión regresa al inicio de sesión', (tester) async {
     usarPantalla(tester, 390, 844);
     await entrarComoUsuario(tester);
 
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Salir'));
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Entrar'), findsOneWidget);
