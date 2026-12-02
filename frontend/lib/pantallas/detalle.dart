@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../componentes/campo_waypoint.dart';
 import '../componentes/estados_carga.dart';
+import '../componentes/panel_operador.dart';
 import '../componentes/recorrido_vertical.dart';
 import '../modelos/estado.dart';
 import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
 import '../modelos/reporte.dart';
 import '../servicios/config_api.dart';
+import '../servicios/dispositivo.dart';
 import '../servicios/error_api.dart';
 import '../servicios/sesion.dart';
 import '../tema/colores_waypoint.dart';
@@ -24,10 +26,15 @@ class PantallaDetalle extends StatefulWidget {
     super.key,
     required this.sesion,
     required this.idReporte,
+    this.dispositivo,
   });
 
   final Sesion sesion;
   final int idReporte;
+
+  /// La cámara del operador para la foto de la atención. Las pruebas pasan
+  /// uno falso.
+  final Dispositivo? dispositivo;
 
   @override
   State<PantallaDetalle> createState() => _EstadoPantallaDetalle();
@@ -45,6 +52,7 @@ class _Datos {
 
 class _EstadoPantallaDetalle extends State<PantallaDetalle> {
   late Future<_Datos> _carga = _cargar();
+  late final Dispositivo _dispositivo = widget.dispositivo ?? Dispositivo();
 
   Future<_Datos> _cargar() async {
     final repositorio = widget.sesion.repositorio;
@@ -109,6 +117,16 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
       ..showSnackBar(const SnackBar(content: Text('Se canceló el reporte')));
   }
 
+  // Después de cada acción del operador se vuelve a pedir el reporte y se
+  // avisa a la bandeja y al listado.
+  void _alCambiarOperador(String aviso) {
+    widget.sesion.avisarCambio();
+    _recargar();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(aviso)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -140,6 +158,22 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
                 alRecargar: _recargar,
                 alEditar: () => _editar(datos),
                 alCancelar: () => _cancelar(datos.reporte),
+                panelOperador:
+                    (widget.sesion.usuario?.esOperador ?? false) &&
+                        PanelOperador.aplica(datos.reporte, datos.estados)
+                    ? PanelOperador(
+                        // Se arma de nuevo con cada carga para que no se
+                        // quede con lo escrito de un estado anterior.
+                        key: ObjectKey(datos),
+                        sesion: widget.sesion,
+                        dispositivo: _dispositivo,
+                        reporte: datos.reporte,
+                        evidencias: datos.evidencias,
+                        historial: datos.historial,
+                        estados: datos.estados,
+                        alCambiar: _alCambiarOperador,
+                      )
+                    : null,
               );
             },
           ),
@@ -188,6 +222,7 @@ class _Contenido extends StatefulWidget {
     required this.alRecargar,
     required this.alEditar,
     required this.alCancelar,
+    this.panelOperador,
   });
 
   final _Datos datos;
@@ -195,6 +230,7 @@ class _Contenido extends StatefulWidget {
   final Future<void> Function() alRecargar;
   final VoidCallback alEditar;
   final VoidCallback alCancelar;
+  final Widget? panelOperador;
 
   @override
   State<_Contenido> createState() => _EstadoContenido();
@@ -285,6 +321,7 @@ class _EstadoContenido extends State<_Contenido> {
                         idYo: widget.idYo,
                         alEditar: widget.alEditar,
                         alCancelar: widget.alCancelar,
+                        panelOperador: widget.panelOperador,
                       ),
                     ),
                   ),
@@ -319,12 +356,14 @@ class _Hoja extends StatelessWidget {
     required this.idYo,
     required this.alEditar,
     required this.alCancelar,
+    this.panelOperador,
   });
 
   final _Datos datos;
   final int? idYo;
   final VoidCallback alEditar;
   final VoidCallback alCancelar;
+  final Widget? panelOperador;
 
   // El aviso de por qué ya no se puede editar. Solo lo ve quien lo reportó.
   String? get _avisoEdicion {
@@ -420,6 +459,10 @@ class _Hoja extends StatelessWidget {
               ),
             ],
           ),
+        ],
+        if (panelOperador case final panel?) ...[
+          const SizedBox(height: 24),
+          panel,
         ],
         const SizedBox(height: 28),
         Semantics(
