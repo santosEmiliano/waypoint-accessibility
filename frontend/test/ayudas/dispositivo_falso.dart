@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:waypoint/servicios/dispositivo.dart';
@@ -8,6 +9,17 @@ class DispositivoFalso extends Dispositivo {
 
   final ErrorUbicacion? errorUbicacion;
   int fotosTomadas = 0;
+
+  final _sacudidas = StreamController<void>.broadcast();
+
+  /// Simula que se agitó el teléfono.
+  void agitar() => _sacudidas.add(null);
+
+  @override
+  bool get tieneAcelerometro => true;
+
+  @override
+  Stream<void> get agitaciones => _sacudidas.stream;
 
   @override
   bool get tieneCamara => true;
