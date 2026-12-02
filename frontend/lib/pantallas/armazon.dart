@@ -5,6 +5,7 @@ import '../componentes/encabezado_web.dart';
 import '../modelos/reporte.dart';
 import '../rutas/destinos.dart';
 import '../servicios/sesion.dart';
+import 'acceso.dart';
 import 'administracion.dart';
 import 'detalle.dart';
 import 'formulario.dart';
@@ -43,9 +44,33 @@ class _EstadoArmazon extends State<Armazon> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.sesion.sesionVencida.addListener(_alVencerSesion);
+  }
+
+  @override
   void dispose() {
+    widget.sesion.sesionVencida.removeListener(_alVencerSesion);
     _paradaPedida.dispose();
     super.dispose();
+  }
+
+  // Si el token ya no sirve (venció o se cerró en otro lado) se cierra todo lo
+  // abierto y se regresa al inicio de sesión, como pide el contrato de la API.
+  void _alVencerSesion() {
+    final mensajes = ScaffoldMessenger.of(context);
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => PantallaAcceso(sesion: widget.sesion)),
+      (_) => false,
+    );
+    mensajes
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Tu sesión terminó. Vuelve a iniciar sesión.'),
+        ),
+      );
   }
 
   Widget _pagina(Seccion seccion, List<Destino> destinos) {

@@ -6,6 +6,10 @@ class ConfigApi {
     defaultValue: 'http://localhost:3000',
   );
 
+  /// Con `--dart-define=DATOS_FALSOS=true` la app usa los datos de ejemplo
+  /// en memoria en lugar de la API, para probar sin el servidor.
+  static const datosFalsos = bool.fromEnvironment('DATOS_FALSOS');
+
   /// Arma la dirección completa de una ruta.
   static Uri ruta(String camino, [Map<String, String>? filtros]) {
     return Uri.parse('$urlBase$camino').replace(queryParameters: filtros);
