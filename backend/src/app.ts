@@ -1,10 +1,12 @@
 import express from 'express';
 import cors from 'cors';
-import { manejarErrores, rutaNoEncontrada } from './errores';
+import { enviarError, manejarErrores, rutaNoEncontrada } from './errores';
+import { CARPETA_UPLOADS } from './middlewares/subida';
 import { sanitizar } from './middlewares/sanitizacion';
 import {rutasAuth} from './routes/auth'
 import { rutasCatalogos } from './routes/catalogos';
 import { rutasReportes } from './routes/reportes';
+import { rutasEvidencias } from './routes/evidencias';
 
 const app = express();
 
@@ -28,10 +30,16 @@ app.get('/health', (req, res) => {
   res.json({ estado: 'ok' });
 });
 
+// Las fotos son publicas y tienen un UUID para que solo las reciban quienes pueden ver el reporte.
+// Como el nombre no se repite, el telefono puede guardarlas en cache sin volver a pedirlas.
+app.use('/uploads', express.static(CARPETA_UPLOADS, { index: false, immutable: true, maxAge: '30d' }));
+app.use('/uploads', (req, res) => {enviarError(res, 404, 'NO_ENCONTRADO', 'La imagen no existe');});
+
 //API'S
 app.use('/auth', rutasAuth);
 app.use(rutasCatalogos);
 app.use('/reportes', rutasReportes);
+app.use('/reportes', rutasEvidencias);
 
 // Siempre al final, después de las rutas
 app.use(rutaNoEncontrada);

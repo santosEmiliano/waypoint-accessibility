@@ -641,7 +641,7 @@ Quién puede subir y de qué tipo queda la foto (la app no manda el tipo):
 
 Respuesta `201`: `{ "evidencia": { ... } }` con la forma de arriba.
 
-Errores: `400 VALIDACION` (no viene el campo `imagen`), `403 SIN_PERMISO` (no es el creador ni el operador asignado), `404 NO_ENCONTRADO`, `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo).
+Errores: `400 VALIDACION` (no viene el campo `imagen`, viene en otro campo, vienen dos fotos o el id no es válido), `403 SIN_PERMISO` (es un operador que no tiene asignado el reporte), `404 NO_ENCONTRADO` (el reporte no existe o, para un usuario, es de otra persona; igual que en el detalle, para no revelar que existe), `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo).
 
 #### `GET /reportes/:id/evidencias`
 
@@ -658,13 +658,15 @@ Sin cuerpo. Respuesta `200`, con las fotos de los dos tipos de la más antigua a
 
 Cada elemento tiene la forma completa de una evidencia; en el ejemplo se recortó.
 
-Errores: `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es válido), `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
 
 #### `GET /uploads/<archivo>`
 
 Devuelve la imagen tal cual (no JSON), con el tipo `image/jpeg`.
 
 Es pública: no pide token, para que la app la muestre igual en web, iPhone y escritorio sin mandar el token en cada imagen. Nadie llega a una foto sin su enlace, porque el nombre es un UUID generado al azar que solo aparece en `ruta_evidencia`, y esa ruta solo la reciben quienes pueden ver el reporte.
+
+Se manda con `Cache-Control: public, max-age=2592000, immutable` (30 días): como el nombre nunca se repite, la app puede guardarla y no volver a pedirla.
 
 Errores: `404 NO_ENCONTRADO`.
 
