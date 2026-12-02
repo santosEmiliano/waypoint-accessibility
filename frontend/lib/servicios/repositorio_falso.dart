@@ -179,6 +179,10 @@ class RepositorioFalso implements RepositorioWaypoint {
 
   // Sesión
 
+  // Los datos de ejemplo siempre están disponibles.
+  @override
+  Future<void> comprobarServidor() async {}
+
   @override
   Future<Acceso> iniciarSesion(String correo, String contrasena) async {
     await _espera();
