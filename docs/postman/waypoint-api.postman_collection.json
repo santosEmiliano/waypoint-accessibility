@@ -1685,6 +1685,156 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "Historial",
+          "item": [
+            {
+              "name": "HistorialReporte - 200",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/921/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "921",
+                    "historial"
+                  ]
+                },
+                "description": "Con el token de un usuario en la carpeta Peticiones reportes. En la URL va el id de un reporte suyo; conviene uno que ya haya avanzado para ver varios movimientos. Sin cuerpo.\n\n**Respuesta esperada: 200 con { \"historial\": [...] }, de lo más antiguo a lo más reciente. Cada renglón trae tipo_historial, estado_anterior y estado_nuevo (solo en creacion y cambio_estado), descripcion_historial y el usuario que hizo el movimiento.**"
+              },
+              "response": []
+            },
+            {
+              "name": "HistorialDeOtro - 404",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "historial"
+                  ]
+                },
+                "description": "Con el token del usuario. En la URL va el id de un reporte de otro usuario.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO, igual que si no existiera.**"
+              },
+              "response": []
+            },
+            {
+              "name": "HistorialNoExiste - 404",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/99999/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "99999",
+                    "historial"
+                  ]
+                },
+                "description": "Con el token del usuario. En la URL va un id que no exista.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO**"
+              },
+              "response": []
+            },
+            {
+              "name": "HistorialIdInvalido - 400",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/abc/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "abc",
+                    "historial"
+                  ]
+                },
+                "description": "Con el token del usuario. En la URL va un id que no es número.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: id**"
+              },
+              "response": []
+            },
+            {
+              "name": "HistorialOperador - 200",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "historial"
+                  ]
+                },
+                "description": "Esta petición tiene su propio Authorization (no hereda el de la carpeta): pega ahí el token del operador. En la URL va el id del reporte de cualquier usuario: el operador ve el historial de todos.\n\n**Respuesta esperada: 200 con { \"historial\": [...] }, aunque el reporte no sea del operador.**"
+              },
+              "response": []
+            },
+            {
+              "name": "HistorialSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/921/historial",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "921",
+                    "historial"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
         }
       ],
       "auth": {

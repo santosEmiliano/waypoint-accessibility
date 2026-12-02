@@ -19,6 +19,7 @@ const bd = vi.hoisted(() => ({
   registrarAccionCorrectiva: vi.fn(),
   listarEstados: vi.fn(),
   contarEvidenciasPorTipo: vi.fn(),
+  consultarHistorial: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -41,6 +42,10 @@ vi.mock("../src/db/categorias", async (importOriginal) => ({
 vi.mock("../src/db/evidencias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/evidencias")>()),
   contarEvidenciasPorTipo: bd.contarEvidenciasPorTipo,
+}));
+vi.mock("../src/db/historial", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/db/historial")>()),
+  consultarHistorial: bd.consultarHistorial,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -329,6 +334,91 @@ describe("GET /reportes/resumen", () => {
 
     expect(res.status).toBe(401);
     expect(bd.contarReportesPorEstado).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /reportes/:id/historial", () => {
+  const reportado = { idEstado: 1, nombreEstado: "Reportado", ordenEstado: 1 };
+  const enAnalisis = { idEstado: 2, nombreEstado: "En análisis", ordenEstado: 2 };
+  const filas = [
+    {
+      idHistorial: 101,
+      tipoHistorial: "creacion",
+      descripcionHistorial: null,
+      creacionHistorial: new Date("2026-11-19T18:30:00Z"),
+      estadoAnterior: null,
+      estadoNuevo: reportado,
+      usuario: { idUsuario: 5, nombreUsuario: "Ana López" },
+    },
+    {
+      idHistorial: 108,
+      tipoHistorial: "cambio_estado",
+      descripcionHistorial: "Se revisó en sitio",
+      creacionHistorial: new Date("2026-11-20T09:15:00Z"),
+      estadoAnterior: reportado,
+      estadoNuevo: enAnalisis,
+      usuario: { idUsuario: 12, nombreUsuario: "Luis Pérez" },
+    },
+  ];
+
+  it("responde 200 con la línea de tiempo como la pide el contrato", async () => {
+    bd.consultarHistorial.mockResolvedValue(filas);
+
+    const res = await request(app).get("/reportes/7/historial").set(tokenAna);
+
+    expect(res.status).toBe(200);
+    expect(res.body.historial).toEqual([
+      {
+        id_historial: 101,
+        tipo_historial: "creacion",
+        estado_anterior: null,
+        estado_nuevo: { id_estado: 1, nombre_estado: "Reportado", orden_estado: 1 },
+        descripcion_historial: null,
+        creacion_historial: "2026-11-19T18:30:00.000Z",
+        usuario: { id_usuario: 5, nombre_usuario: "Ana López" },
+      },
+      {
+        id_historial: 108,
+        tipo_historial: "cambio_estado",
+        estado_anterior: { id_estado: 1, nombre_estado: "Reportado", orden_estado: 1 },
+        estado_nuevo: { id_estado: 2, nombre_estado: "En análisis", orden_estado: 2 },
+        descripcion_historial: "Se revisó en sitio",
+        creacion_historial: "2026-11-20T09:15:00.000Z",
+        usuario: { id_usuario: 12, nombre_usuario: "Luis Pérez" },
+      },
+    ]);
+  });
+
+  it("al usuario solo lo busca entre sus reportes y al operador entre todos", async () => {
+    bd.consultarHistorial.mockResolvedValue(filas);
+
+    await request(app).get("/reportes/7/historial").set(tokenAna);
+    await request(app).get("/reportes/7/historial").set(tokenOperador);
+
+    expect(bd.consultarHistorial).toHaveBeenNthCalledWith(1, 7, { idUsuario: 5 });
+    expect(bd.consultarHistorial).toHaveBeenNthCalledWith(2, 7, { idUsuario: undefined });
+  });
+
+  it("responde 404 NO_ENCONTRADO si el reporte no existe o es de otro usuario", async () => {
+    bd.consultarHistorial.mockResolvedValue(null);
+
+    const res = await request(app).get("/reportes/99/historial").set(tokenAna);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.codigo).toBe("NO_ENCONTRADO");
+  });
+
+  it("responde 400 VALIDACION si el id no es un número", async () => {
+    const res = await request(app).get("/reportes/abc/historial").set(tokenAna);
+
+    expect(res.status).toBe(400);
+    expect(bd.consultarHistorial).not.toHaveBeenCalled();
+  });
+
+  it("responde 401 NO_AUTENTICADO sin token", async () => {
+    const res = await request(app).get("/reportes/7/historial");
+
+    expect(res.status).toBe(401);
   });
 });
 

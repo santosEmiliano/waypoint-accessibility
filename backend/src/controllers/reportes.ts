@@ -4,7 +4,7 @@
 import type { Request, Response } from "express";
 import { listarEstados } from "../db/categorias";
 import { contarEvidenciasPorTipo } from "../db/evidencias";
-import type { FilaHistorial } from "../db/historial";
+import { consultarHistorial, type FilaHistorial } from "../db/historial";
 import { enviarError } from "../errores";
 import {
   asignarReporte,
@@ -138,7 +138,18 @@ export async function detalle(req: Request, res: Response) {
   res.json({ reporte: reporteRespuesta(reporte) });
 }
 
-// PUT /reportes/:id. Solo el dueño y solo en Reportado; se manda el reporte completo, como al crearlo
+// GET /reportes/:id/historial. Sirve para mostrar el historial del reporte por orden del mas viejo al mas nuevo
+export async function historial(req: Request, res: Response) {
+  const esUsuario = req.usuario!.rol.nombreRol === "usuario";
+
+  const filas = await consultarHistorial(req.validado!.params.id as number, {
+    idUsuario: esUsuario ? req.usuario!.idUsuario : undefined,
+  });
+  if (!filas) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  res.json({ historial: filas.map(historialRespuesta) });
+}
+
+// PUT /reportes/:id. Solo lo puede editar el dueño y solo en Reportado
 export async function editar(req: Request, res: Response) {
   const cuerpo = req.body as Record<string, unknown>;
 
