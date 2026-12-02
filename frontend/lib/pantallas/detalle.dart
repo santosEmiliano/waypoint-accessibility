@@ -18,6 +18,7 @@ import '../utilidades/iconos_categoria.dart';
 import '../utilidades/recorrido.dart';
 import '../utilidades/validadores.dart';
 import 'formulario.dart';
+import 'visor_fotos.dart';
 
 /// Página del detalle de un reporte, sus fotos, sus datos y el recorrido con el
 /// historial de sus estados. Para el usuario también es el seguimiento de su reporte.
@@ -557,7 +558,8 @@ class _Dato extends StatelessWidget {
 }
 
 /// Las fotos del reporte con todo su ancho, se pasan haciendo swipe al lado.
-/// Primero van las del reporte y después las de la atención.
+/// Primero van las del reporte y después las de la atención. Al tocar una se
+/// abre a pantalla completa.
 class _Fotos extends StatefulWidget {
   const _Fotos({required this.evidencias});
 
@@ -570,16 +572,16 @@ class _Fotos extends StatefulWidget {
 class _EstadoFotos extends State<_Fotos> {
   int _actual = 0;
 
-  late final List<Evidencia> _ordenadas = [
-    ...widget.evidencias.where((e) => !e.esDeAtencion),
-    ...widget.evidencias.where((e) => e.esDeAtencion),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final c = context.colores;
     final texto = Theme.of(context).textTheme;
-    final fotos = _ordenadas;
+    // Se ordenan en cada build para que, al recargar el reporte, aparezcan las
+    // fotos nuevas.
+    final fotos = [
+      ...widget.evidencias.where((e) => !e.esDeAtencion),
+      ...widget.evidencias.where((e) => e.esDeAtencion),
+    ];
 
     if (fotos.isEmpty) {
       return const _FotoVacia(mensaje: 'Este reporte no tiene fotos');
@@ -596,18 +598,26 @@ class _EstadoFotos extends State<_Fotos> {
             final tipo = foto.esDeAtencion
                 ? 'Foto de la atención'
                 : 'Foto del reporte';
+            void abrir() =>
+                PantallaVisorFotos.abrir(context, fotos: fotos, inicial: i);
             return Semantics(
               image: true,
+              button: true,
               label: '$tipo, ${i + 1} de ${fotos.length}',
-              child: Image.network(
-                ConfigApi.archivo(foto.ruta),
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-                loadingBuilder: (context, hijo, avance) => avance == null
-                    ? hijo
-                    : const _FotoVacia(mensaje: 'Cargando la foto'),
-                errorBuilder: (context, error, pila) =>
-                    const _FotoVacia(mensaje: 'No se pudo cargar la foto'),
+              hint: 'Toca para verla en grande',
+              onTap: abrir,
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: abrir,
+                child: Image.network(
+                  ConfigApi.archivo(foto.ruta),
+                  fit: BoxFit.cover,
+                  loadingBuilder: (context, hijo, avance) => avance == null
+                      ? hijo
+                      : const _FotoVacia(mensaje: 'Cargando la foto'),
+                  errorBuilder: (context, error, pila) =>
+                      const _FotoVacia(mensaje: 'No se pudo cargar la foto'),
+                ),
               ),
             );
           },
