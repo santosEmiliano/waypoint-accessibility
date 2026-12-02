@@ -724,9 +724,9 @@ Las tres rutas son solo para el rol `operador`. Un `usuario` recibe `403 SIN_PER
 
 Sin cuerpo. El operador de la sesión toma el reporte. Respuesta `200`: `{ "reporte": { ... } }` con `operador` lleno. Se escribe el historial de tipo `asignacion`.
 
-Si el reporte ya era de ese mismo operador, responde `200` sin cambios.
+Si el reporte ya era de ese mismo operador, responde `200` sin cambios, salvo que se haya cancelado o ya esté Resuelto.
 
-Errores: `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
+Errores: `400 VALIDACION` (el id no es un número válido), `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 REPORTE_YA_ASIGNADO` (otro operador lo tomó primero), `422 REPORTE_NO_EDITABLE` (está cancelado o Resuelto).
 
 #### `PATCH /reportes/:id/estado`
 
@@ -752,12 +752,15 @@ La API compara el estado que manda la app con el actual:
 | Igual al actual (alguien ya lo movió ahí) | `409 ESTADO_DESACTUALIZADO`: la app vuelve a consultar el reporte |
 | Se salta un paso, retrocede, o el reporte ya está Resuelto | `422 TRANSICION_INVALIDA` |
 | Resuelto, sin ninguna foto de tipo `atencion` | `422 FALTA_EVIDENCIA_ATENCION` |
+| Un estado que no existe | `400 VALIDACION` con `campos: { "id_estado": "No existe" }` |
+
+Si el reporte está cancelado, responde `422 REPORTE_NO_EDITABLE` sin importar el estado que se pida.
 
 La app manda el estado de destino, en lugar de pedir "el siguiente", para que una pantalla desactualizada o un doble clic no avancen el reporte dos veces.
 
 Respuesta `200`: `{ "reporte": { ... } }` con el estado nuevo.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `409 ESTADO_DESACTUALIZADO`, `422 TRANSICION_INVALIDA`, `422 FALTA_EVIDENCIA_ATENCION`.
+Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `409 ESTADO_DESACTUALIZADO`, `422 REPORTE_NO_EDITABLE` (está cancelado), `422 TRANSICION_INVALIDA`, `422 FALTA_EVIDENCIA_ATENCION`.
 
 #### `POST /reportes/:id/acciones`
 
@@ -773,7 +776,7 @@ Solo el operador asignado, mientras el reporte está en En análisis o En atenci
 
 Respuesta `201`: `{ "historial": { ... } }` con el renglón creado, de tipo `accion_correctiva`, con la forma de `GET /reportes/:id/historial`. No cambia el estado.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE` (el reporte no está en En análisis ni en En atención).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO` (no es el operador asignado), `404 NO_ENCONTRADO`, `422 REPORTE_NO_EDITABLE` (está cancelado o no está en En análisis ni en En atención).
 
 ## Concurrencia
 
