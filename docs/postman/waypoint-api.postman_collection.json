@@ -704,7 +704,7 @@
       }
     },
     {
-      "name": "Peticiones Reportes",
+      "name": "Peticiones reportes",
       "item": [
         {
           "name": "Crear",
@@ -1678,6 +1678,702 @@
                     "reportes",
                     "927",
                     "cancelar"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Peticiones administrador",
+      "item": [
+        {
+          "name": "Asignar",
+          "item": [
+            {
+              "name": "AsignarReporte - 200",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "asignar"
+                  ]
+                },
+                "description": "Iniciar sesión con el operador y poner su token en la carpeta Peticiones administrador. Sin cuerpo. El 927 es de un usuario2, está en Reportado y nadie lo ha tomado.\n\n**Respuesta esperada: 200 con { \"reporte\": { ... } } y operador con el id y nombre del operador. Se escribe el historial asignacion.**\n\nSi se manda otra vez responde 200 sin cambios, porque ya es suyo, y no escribe otro historial."
+              },
+              "response": []
+            },
+            {
+              "name": "AsignarCancelado - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/926/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "926",
+                    "asignar"
+                  ]
+                },
+                "description": "Con el token del operador. El 926 está cancelado.\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE: un reporte cancelado o Resuelto ya no se puede tomar.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AsignarNoExiste - 404",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/999999/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "999999",
+                    "asignar"
+                  ]
+                },
+                "description": "Con el token del operador.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioAsigna - 403",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "asignar"
+                  ]
+                },
+                "description": "Esta petición tiene su propio Authorization (no hereda el de la carpeta): pega ahí el token de un usuario. Solo el operador puede tomar reportes.\n\n**Respuesta esperada: 403 con SIN_PERMISO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AsignarSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "asignar"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Estado",
+          "item": [
+            {
+              "name": "PasarAEnAnalisis - 200",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2,\n  \"descripcion_historial\": \"Se revisó el pasillo en sitio\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Con el token del operador en la carpeta. El 927 ya lo tomó el operador (Asignar → AsignarReporte - 200) y está en Reportado. Se manda el estado al que se quiere pasar, no \"el siguiente\".\n\n**Respuesta esperada: 200 con el reporte en En análisis. Se escribe el historial cambio_estado con el comentario.**"
+              },
+              "response": []
+            },
+            {
+              "name": "DobleClic - 409",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Mandar después de \"PasarAEnAnalisis - 200\": se pide otra vez En análisis, como si fuera un doble clic o una pantalla desactualizada.\n\n**Respuesta esperada: 409 con ESTADO_DESACTUALIZADO: el reporte ya está en ese estado y la app tiene que volver a consultarlo. No avanza dos veces.**"
+              },
+              "response": []
+            },
+            {
+              "name": "SaltarPaso - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Se pide Resuelto sin pasar por los estados de en medio.\n\n**Respuesta esperada: 422 con TRANSICION_INVALIDA: solo se puede pasar al estado siguiente.**"
+              },
+              "response": []
+            },
+            {
+              "name": "Retroceder - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Mandar después de \"PasarAEnAnalisis - 200\": se intenta regresar el reporte a Reportado.\n\n**Respuesta esperada: 422 con TRANSICION_INVALIDA: los estados no retroceden.**"
+              },
+              "response": []
+            },
+            {
+              "name": "PasarAEnAtencion - 200",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 3,\n  \"descripcion_historial\": \"Se pidió la instalación de la guía podotáctil\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Mandar después de \"PasarAEnAnalisis - 200\": el siguiente paso.\n\n**Respuesta esperada: 200 con el reporte en En atención.**"
+              },
+              "response": []
+            },
+            {
+              "name": "EstadoNoExiste - 400",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 9\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "**Respuesta esperada: 400 con VALIDACION y en campos: id_estado: \"No existe\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "NoAsignado - 403",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923",
+                    "estado"
+                  ]
+                },
+                "description": "Con el token del operador. El 923 de un usuario1 sigue en Reportado y nadie lo ha tomado: solo el operador asignado puede cambiar el estado, así que primero habría que asignarlo.\n\n**Respuesta esperada: 403 con SIN_PERMISO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCambia - 403",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Esta petición tiene su propio Authorization: pega ahí el token de un usuario.\n\n**Respuesta esperada: 403 con SIN_PERMISO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "EstadoSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "ResolverSinFoto - 422",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 4,\n  \"descripcion_historial\": \"Se instaló la guía podotáctil\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "estado"
+                  ]
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó, que esté en En atención y que no tenga ninguna foto de la atención. Se pide Resuelto.\n\n**Respuesta esperada: 422 con FALTA_EVIDENCIA_ATENCION: para marcarlo como Resuelto primero hay que subir la foto de la atención.**"
+              },
+              "response": []
+            },
+            {
+              "name": "ResolverConFoto - 200",
+              "request": {
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 4,\n  \"descripcion_historial\": \"Se reparó el elevador y se subió la foto de la atención\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/921/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "921",
+                    "estado"
+                  ]
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó, que esté en En atención y que ya tenga al menos una foto de la atención (se sube con \"SubirFotoAtencion - 201\" de Peticiones evidencias). Se pide Resuelto.\n\n**Respuesta esperada: 200 con el reporte en Resuelto (orden_estado: 4).**\n\nDespués de esta petición el reporte ya no se puede mover, así que para volver a probarla hay que usar otro reporte."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Acciones",
+          "item": [
+            {
+              "name": "RegistrarAccion - 201",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se colocaron conos para marcar el pasillo mientras llega la guía táctil\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "acciones"
+                  ]
+                },
+                "description": "Con el token del operador en la carpeta. En la URL va el id de un reporte que el operador ya tomó y que esté en En análisis o En atención. En el cuerpo va lo que se hizo en descripcion_historial.\n\n**Respuesta esperada: 201 con { \"historial\": { ... } } y tipo_historial: \"accion_correctiva\". El estado del reporte no cambia.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AccionResuelto - 422",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se revisó otra vez el elevador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/921/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "921",
+                    "acciones"
+                  ]
+                },
+                "description": "Con el token del operador. En la URL va el id de un reporte del operador que ya esté Resuelto (o cancelado).\n\n**Respuesta esperada: 422 con REPORTE_NO_EDITABLE: las acciones solo se registran en En análisis o En atención.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AccionNoAsignado - 403",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se pidió la señalización en braille\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923",
+                    "acciones"
+                  ]
+                },
+                "description": "Con el token del operador. En la URL va el id de un reporte que el operador no ha tomado (o que tomó otro operador).\n\n**Respuesta esperada: 403 con SIN_PERMISO: solo el operador asignado puede registrar acciones.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AccionNoExiste - 404",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se revisó en sitio\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/99999/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "99999",
+                    "acciones"
+                  ]
+                },
+                "description": "Con el token del operador. En la URL va un id que no exista.\n\n**Respuesta esperada: 404 con NO_ENCONTRADO.**"
+              },
+              "response": []
+            },
+            {
+              "name": "AccionSinDescripcion - 400",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "acciones"
+                  ]
+                },
+                "description": "Con el token del operador. Se manda el JSON vacío, sin descripcion_historial.\n\n**Respuesta esperada: 400 con VALIDACION y en campos: descripcion_historial: \"Es obligatorio\".**"
+              },
+              "response": []
+            },
+            {
+              "name": "AccionSinToken - 401",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se revisó en sitio\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/927/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "927",
+                    "acciones"
                   ]
                 },
                 "description": "Esta peticion tiene que tener el Authorization en No Auth para que detecte que no tiene token.\n\n**Respuesta esperada: 401 con NO_AUTENTICADO y \"Inicia sesión para continuar\".**"

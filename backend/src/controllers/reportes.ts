@@ -2,14 +2,21 @@
 
 //----------- IMPORTACIONES -----------
 import type { Request, Response } from "express";
+import { listarEstados } from "../db/categorias";
+import { contarEvidenciasPorTipo } from "../db/evidencias";
+import type { FilaHistorial } from "../db/historial";
 import { enviarError } from "../errores";
 import {
+  asignarReporte,
+  cambiarEstadoReporte,
   cancelarReporte,
   contarReportesPorEstado,
   crearReporte,
   editarReporte,
   listarReportes,
   obtenerReporte,
+  ORDEN_ESTADO_FINAL,
+  registrarAccionCorrectiva,
   type OrdenReportes,
   type Reporte,
 } from "../db/reportes";
@@ -39,6 +46,21 @@ export function reporteRespuesta(reporte: Reporte) {
     operador: reporte.operador
       ? { id_usuario: reporte.operador.idUsuario, nombre_usuario: reporte.operador.nombreUsuario }
       : null,
+  };
+}
+
+// Renglón del historial con la forma de GET /reportes/:id/historial
+export function historialRespuesta(fila: FilaHistorial) {
+  const estado = (e: FilaHistorial["estadoNuevo"]) =>
+    e ? { id_estado: e.idEstado, nombre_estado: e.nombreEstado, orden_estado: e.ordenEstado } : null;
+  return {
+    id_historial: fila.idHistorial,
+    tipo_historial: fila.tipoHistorial,
+    estado_anterior: estado(fila.estadoAnterior),
+    estado_nuevo: estado(fila.estadoNuevo),
+    descripcion_historial: fila.descripcionHistorial,
+    creacion_historial: fila.creacionHistorial.toISOString(),
+    usuario: { id_usuario: fila.usuario.idUsuario, nombre_usuario: fila.usuario.nombreUsuario },
   };
 }
 
@@ -162,4 +184,86 @@ export async function cancelar(req: Request, res: Response) {
     return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede cancelar: solo se cancela mientras está en Reportado");
   }
   res.json({ reporte: reporteRespuesta(resultado.reporte) });
+}
+
+// PATCH /reportes/:id/asignar. El operador toma el reporte si no esta asignado.
+export async function asignar(req: Request, res: Response) {
+  const idReporte = req.validado!.params.id as number;
+  const idOperador = req.usuario!.idUsuario;
+
+  const { actualizadas, reporte } = await asignarReporte({ idReporte, idOperador });
+  if (actualizadas === 1) return res.json({ reporte: reporteRespuesta(reporte!) });
+
+  const actual = await obtenerReporte(idReporte);
+  if (!actual) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  // El creador puede cancelarlo aunque ya lo haya tomado un operador
+  if (actual.canceladoReporte || actual.estado.ordenEstado === ORDEN_ESTADO_FINAL) {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte ya no se puede tomar: está cancelado o Resuelto");
+  }
+  if (actual.operador?.idUsuario === idOperador) return res.json({ reporte: reporteRespuesta(actual) });
+  return enviarError(res, 409, "REPORTE_YA_ASIGNADO", "Otro operador ya tomó este reporte");
+}
+
+// PATCH /reportes/:id/estado. Sirve para que solo el operador asignado pueda pasar al estado siguiente
+export async function cambiarEstado(req: Request, res: Response) {
+  const idReporte = req.validado!.params.id as number;
+  const idOperador = req.usuario!.idUsuario;
+  const cuerpo = req.body as Record<string, unknown>;
+
+  const reporte = await obtenerReporte(idReporte);
+  if (!reporte) return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (reporte.operador?.idUsuario !== idOperador) {
+    return enviarError(res, 403, "SIN_PERMISO", "Solo el operador asignado puede cambiar el estado");
+  }
+  if (reporte.canceladoReporte) {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "El reporte está cancelado");
+  }
+
+  const nuevo = (await listarEstados()).find((e) => e.idEstado === cuerpo.id_estado);
+  if (!nuevo) {
+    return res.status(400).json({
+      error: { codigo: "VALIDACION", mensaje: "Hay campos inválidos", campos: { id_estado: "No existe" } },
+    });
+  }
+  // Validacion para el reporte igual al actual, lo que quiere decir que alguien ya lo movio ahi o fue un doble clic
+  if (nuevo.ordenEstado === reporte.estado.ordenEstado) {
+    return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El reporte ya está en ese estado. Vuelve a consultarlo");
+  }
+  if (nuevo.ordenEstado !== reporte.estado.ordenEstado + 1) {
+    return enviarError(res, 422, "TRANSICION_INVALIDA", "Solo se puede pasar al estado siguiente");
+  }
+  // Para marcarlo como Resuelto tiene que haber al menos una foto de atención
+  if (nuevo.ordenEstado === ORDEN_ESTADO_FINAL && (await contarEvidenciasPorTipo(idReporte)).atencion === 0) {
+    return enviarError(res, 422, "FALTA_EVIDENCIA_ATENCION", "Sube una foto de la atención antes de marcarlo como Resuelto");
+  }
+
+  const { actualizadas, reporte: cambiado } = await cambiarEstadoReporte({
+    idReporte,
+    idUsuario: idOperador,
+    idEstadoActual: reporte.estado.idEstado,
+    idEstadoNuevo: nuevo.idEstado,
+    descripcion: cuerpo.descripcion_historial as string | null,
+  });
+  if (actualizadas === 0) {
+    return enviarError(res, 409, "ESTADO_DESACTUALIZADO", "El estado del reporte cambió. Vuelve a consultarlo");
+  }
+  res.json({ reporte: reporteRespuesta(cambiado!) });
+}
+
+// POST /reportes/:id/acciones. Solo el operador asignado puede registrar la accion
+export async function registrarAccion(req: Request, res: Response) {
+  const resultado = await registrarAccionCorrectiva({
+    idReporte: req.validado!.params.id as number,
+    idOperador: req.usuario!.idUsuario,
+    descripcion: req.body.descripcion_historial as string,
+  });
+
+  if (resultado.resultado === "no_encontrado") return enviarError(res, 404, "NO_ENCONTRADO", "El reporte no existe");
+  if (resultado.resultado === "sin_permiso") {
+    return enviarError(res, 403, "SIN_PERMISO", "Solo el operador asignado puede registrar acciones");
+  }
+  if (resultado.resultado === "no_editable") {
+    return enviarError(res, 422, "REPORTE_NO_EDITABLE", "Solo se registran acciones en En análisis o En atención");
+  }
+  res.status(201).json({ historial: historialRespuesta(resultado.historial) });
 }
