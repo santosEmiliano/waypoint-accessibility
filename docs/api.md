@@ -714,7 +714,7 @@ Sin cuerpo. Solo el creador o un operador. Respuesta `200`, de lo más antiguo a
 
 El historial no se modifica ni se borra. La app puede filtrarlo por tipo si solo quiere mostrar, por ejemplo, los cambios de estado.
 
-Errores: `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
+Errores: `400 VALIDACION` (el id no es válido), `404 NO_ENCONTRADO` (el reporte no existe o es de otro usuario).
 
 ### Administración
 
