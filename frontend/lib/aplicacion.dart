@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'pantallas/acceso.dart';
+import 'pantallas/armazon.dart';
 import 'servicios/sesion.dart';
 import 'tema/tema_waypoint.dart';
 
@@ -26,7 +27,10 @@ class _EstadoAplicacion extends State<AplicacionWaypoint> {
       darkTheme: TemaWaypoint.oscuro,
       // Sigue el modo claro u oscuro que tenga el teléfono.
       themeMode: ThemeMode.system,
-      home: PantallaAcceso(sesion: _sesion),
+      // Con una sesión guardada se entra directo.
+      home: _sesion.iniciada
+          ? Armazon(sesion: _sesion)
+          : PantallaAcceso(sesion: _sesion),
     );
   }
 }

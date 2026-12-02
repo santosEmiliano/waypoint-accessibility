@@ -27,6 +27,10 @@ class Acceso {
 /// Todo lo que la app le puede pedir al servidor.
 /// Cualquier fallo se lanza como un ErrorApi.
 abstract class RepositorioWaypoint {
+  /// Pregunta si el servidor responde. Lanza ErrorApi.sinConexion si no.
+  /// Sirve para saber cuándo volvió la conexión.
+  Future<void> comprobarServidor();
+
   // Sesión
 
   Future<Acceso> iniciarSesion(String correo, String contrasena);
