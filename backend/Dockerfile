@@ -29,6 +29,9 @@ RUN mkdir -p uploads && chown node:node uploads
 USER node
 
 ENV NODE_ENV=production
+# Para llamar prisma y tsx directo, como hace npm run. La seed (prisma db seed) corre "tsx prisma/seed.ts"
+# y sin esto no encuentra tsx
+ENV PATH=/app/node_modules/.bin:$PATH
 EXPOSE 3000
 
 # Docker revisa /health cada 30 s y marca el contenedor como unhealthy si no responde
@@ -38,4 +41,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # Aplica las migraciones pendientes y arranca. exec deja a node como proceso principal,
 # para que reciba el aviso de apagado de Docker y cierre bien.
 # Prisma se llama directo y no con npx, que al arrancar avisa de versiones nuevas de npm
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node --import tsx src/server.ts"]
+CMD ["sh", "-c", "prisma migrate deploy && exec node --import tsx src/server.ts"]
