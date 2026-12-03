@@ -62,5 +62,29 @@ services:
         max-size: 10m
         max-file: "3"
 
+  caddy:
+    image: caddy:2.11-alpine
+    restart: always
+    depends_on:
+      - backend
+    # Los únicos puertos abiertos a internet, los mismos que deja pasar el firewall de DigitalOcean
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMINIO: ${API_DOMINIO:-api.waypoint.lifestyle}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Los certificados. Si se pierden, Caddy los vuelve a pedir, y Let's Encrypt limita cuántos da por semana
+      - caddy_datos:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   uploads_datos:
+  caddy_datos:
+  caddy_config:
