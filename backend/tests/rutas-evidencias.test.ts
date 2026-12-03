@@ -23,6 +23,7 @@ const bd = vi.hoisted(() => ({
   obtenerReporte: vi.fn(),
   guardarEvidencia: vi.fn(),
   listarEvidencias: vi.fn(),
+  contarEvidenciasPorTipo: vi.fn(),
   buscarUsuarioPorId: vi.fn(),
 }));
 
@@ -34,6 +35,7 @@ vi.mock("../src/db/evidencias", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/evidencias")>()),
   guardarEvidencia: bd.guardarEvidencia,
   listarEvidencias: bd.listarEvidencias,
+  contarEvidenciasPorTipo: bd.contarEvidenciasPorTipo,
 }));
 vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
@@ -126,6 +128,7 @@ beforeEach(async () => {
   for (const archivo of archivos()) rmSync(path.join(carpeta, archivo));
   bd.buscarUsuarioPorId.mockImplementation(async (id: number) => (id === operador.idUsuario ? operador : ana));
   bd.guardarEvidencia.mockImplementation(async (datos) => evidenciaGuardada(datos));
+  bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 0, atencion: 0 });
   tokenAna = { Authorization: `Bearer ${await emitirToken(almacen, ana.idUsuario)}` };
   tokenOperador = { Authorization: `Bearer ${await emitirToken(almacen, operador.idUsuario)}` };
 });
@@ -246,6 +249,52 @@ describe("POST /reportes/:id/evidencias", () => {
 
     expect(res.status).toBe(422);
     expect(res.body.error.codigo).toBe("REPORTE_NO_EDITABLE");
+  });
+
+  it("el creador sube la quinta foto del reporte", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 4, atencion: 0 });
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenAna).attach("imagen", jpeg, "foto.jpg");
+
+    expect(res.status).toBe(201);
+    expect(bd.contarEvidenciasPorTipo).toHaveBeenCalledWith(7);
+  });
+
+  it("el creador recibe 422 LIMITE_FOTOS con la sexta foto y no se escribe nada", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 5, atencion: 0 });
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenAna).attach("imagen", jpeg, "foto.jpg");
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toEqual({
+      codigo: "LIMITE_FOTOS",
+      mensaje: "El reporte ya tiene las 5 fotos del reporte que se permiten",
+    });
+    expect(bd.guardarEvidencia).not.toHaveBeenCalled();
+    expect(archivos()).toEqual([]);
+  });
+
+  it("el operador recibe 422 LIMITE_FOTOS con la sexta foto de la atención", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(3));
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 0, atencion: 5 });
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenOperador).attach("imagen", jpeg, "obra.jpg");
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.mensaje).toBe("El reporte ya tiene las 5 fotos de la atención que se permiten");
+    expect(archivos()).toEqual([]);
+  });
+
+  it("las fotos del reporte no le quitan lugar a las de la atención", async () => {
+    bd.obtenerReporte.mockResolvedValue(enEstado(2));
+    bd.contarEvidenciasPorTipo.mockResolvedValue({ reporte: 5, atencion: 0 });
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenOperador).attach("imagen", jpeg, "obra.jpg");
+
+    expect(res.status).toBe(201);
+    expect(res.body.evidencia.tipo_evidencia).toBe("atencion");
   });
 
   it("si la BD falla borra la foto que ya había escrito", async () => {

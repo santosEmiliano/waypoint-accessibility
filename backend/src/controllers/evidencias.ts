@@ -5,10 +5,15 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
-import { guardarEvidencia, listarEvidencias, type Evidencia, type TipoEvidencia } from "../db/evidencias";
+import { contarEvidenciasPorTipo, guardarEvidencia, listarEvidencias, type Evidencia, type TipoEvidencia } from "../db/evidencias";
 import { obtenerReporte, ORDEN_ESTADO_INICIAL, ORDENES_CON_ACCIONES } from "../db/reportes";
 import { enviarError } from "../errores";
 import { CARPETA_UPLOADS } from "../middlewares/subida";
+
+// ----------- CONSTANTES -----------
+
+// Limite de fotos por reporte (5 - usuario, 5 - atencion)
+export const MAX_FOTOS_POR_TIPO = 5;
 
 // ----------- FUNCIONES -----------
 
@@ -59,6 +64,12 @@ export async function subir(req: Request, res: Response) {
       return enviarError(res, 422, "REPORTE_NO_EDITABLE", "Solo se suben fotos de la atención en En análisis o En atención");
     }
     tipo = "atencion";
+  }
+
+  // Se revisa el tope antes de escribir la foto, cada tipo cuenta aparte.
+  if ((await contarEvidenciasPorTipo(reporte.idReporte))[tipo] >= MAX_FOTOS_POR_TIPO) {
+    const deQuien = tipo === "reporte" ? "del reporte" : "de la atención";
+    return enviarError(res, 422, "LIMITE_FOTOS", `El reporte ya tiene las ${MAX_FOTOS_POR_TIPO} fotos ${deQuien} que se permiten`);
   }
 
   // El nombre original no se usa, el servidor genera uno al azar
