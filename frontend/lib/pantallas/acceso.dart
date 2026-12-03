@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../componentes/cabecera_marca.dart';
+import '../modelos/registro_pendiente.dart';
 import '../servicios/sesion.dart';
 import 'armazon.dart';
 import 'inicio_sesion.dart';
 import 'registro.dart';
+import 'verificacion.dart';
 
-/// Primera pantalla de la app. Es una sola pantalla con dos vistas, iniciar sesión y
-/// crear la cuenta, en ambas el header con la marca se queda y solo cambia de tamaño,
-/// y los formularios se deslizan de lado.
+/// Primera pantalla de la app. Es una sola pantalla con tres vistas, iniciar sesión,
+/// crear la cuenta y escribir el código que llega al correo. En todas el header con
+/// la marca se queda y solo cambia de tamaño, y los formularios se deslizan de lado.
 class PantallaAcceso extends StatefulWidget {
   const PantallaAcceso({super.key, required this.sesion});
 
@@ -18,15 +20,34 @@ class PantallaAcceso extends StatefulWidget {
   State<PantallaAcceso> createState() => _EstadoAcceso();
 }
 
+// En este orden se deslizan: al avanzar, lo nuevo llega por la derecha.
+enum _Vista { entrar, registro, verificar }
+
 class _EstadoAcceso extends State<PantallaAcceso> {
   static const _llaveEntrar = ValueKey('entrar');
   static const _llaveRegistro = ValueKey('registro');
+  static const _llaveVerificar = ValueKey('verificar');
 
-  bool _registro = false;
+  _Vista _vista = _Vista.entrar;
+  _Vista _anterior = _Vista.entrar;
 
-  void _cambiarVista(bool registro) {
+  // El registro que espera su código, y lo escrito para no perderlo si la
+  // persona regresa a cambiar el correo.
+  RegistroPendiente? _pendiente;
+  String _nombre = '';
+
+  void _cambiarVista(_Vista vista) {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _registro = registro);
+    setState(() {
+      _anterior = _vista;
+      _vista = vista;
+    });
+  }
+
+  void _verificar(RegistroPendiente pendiente, String nombre) {
+    _pendiente = pendiente;
+    _nombre = nombre;
+    _cambiarVista(_Vista.verificar);
   }
 
   void _entrarALaApp() {
@@ -37,10 +58,15 @@ class _EstadoAcceso extends State<PantallaAcceso> {
   }
 
   Widget _transicion(Widget hijo, Animation<double> animacion) {
-    final entrante = hijo.key == (_registro ? _llaveRegistro : _llaveEntrar);
-    // Al ir al registro el formulario nuevo llega por la derecha y el viejo se
-    // va por la izquierda, mientras que al volver, es al revés.
-    final sentido = _registro ? 1.0 : -1.0;
+    final llaveActual = switch (_vista) {
+      _Vista.entrar => _llaveEntrar,
+      _Vista.registro => _llaveRegistro,
+      _Vista.verificar => _llaveVerificar,
+    };
+    final entrante = hijo.key == llaveActual;
+    // Al avanzar el formulario nuevo llega por la derecha y el viejo se va por
+    // la izquierda, mientras que al volver, es al revés.
+    final sentido = _vista.index >= _anterior.index ? 1.0 : -1.0;
     final desde = Offset((entrante ? sentido : -sentido) * 0.12, 0);
 
     Widget resultado = FadeTransition(
@@ -71,7 +97,7 @@ class _EstadoAcceso extends State<PantallaAcceso> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           children: [
-            CabeceraMarca(registro: _registro),
+            CabeceraMarca(registro: _vista != _Vista.entrar),
             AnimatedSwitcher(
               duration: sinMovimiento
                   ? Duration.zero
@@ -87,19 +113,29 @@ class _EstadoAcceso extends State<PantallaAcceso> {
                 alignment: Alignment.topCenter,
                 children: [...anteriores, ?actual],
               ),
-              child: _registro
-                  ? FormularioRegistro(
-                      key: _llaveRegistro,
-                      sesion: widget.sesion,
-                      alEntrar: _entrarALaApp,
-                      alIrAEntrar: () => _cambiarVista(false),
-                    )
-                  : FormularioInicioSesion(
-                      key: _llaveEntrar,
-                      sesion: widget.sesion,
-                      alEntrar: _entrarALaApp,
-                      alCrearCuenta: () => _cambiarVista(true),
-                    ),
+              child: switch (_vista) {
+                _Vista.entrar => FormularioInicioSesion(
+                  key: _llaveEntrar,
+                  sesion: widget.sesion,
+                  alEntrar: _entrarALaApp,
+                  alCrearCuenta: () => _cambiarVista(_Vista.registro),
+                ),
+                _Vista.registro => FormularioRegistro(
+                  key: _llaveRegistro,
+                  sesion: widget.sesion,
+                  alVerificar: _verificar,
+                  alIrAEntrar: () => _cambiarVista(_Vista.entrar),
+                  nombreInicial: _nombre,
+                  correoInicial: _pendiente?.correo ?? '',
+                ),
+                _Vista.verificar => FormularioVerificacion(
+                  key: _llaveVerificar,
+                  sesion: widget.sesion,
+                  pendiente: _pendiente!,
+                  alEntrar: _entrarALaApp,
+                  alVolver: () => _cambiarVista(_Vista.registro),
+                ),
+              },
             ),
           ],
         ),
