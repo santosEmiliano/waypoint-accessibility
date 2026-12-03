@@ -11,7 +11,7 @@ import 'ayudas/repositorio_prueba.dart';
 
 void main() {
   // Abre el detalle de un reporte con la sesión de alguien ya iniciada.
-  Future<void> abrirDetalle(
+  Future<Sesion> abrirDetalle(
     WidgetTester tester,
     int id, {
     String correo = 'ana@ejemplo.com',
@@ -34,6 +34,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return sesion;
   }
 
   // Baja hasta que se vea el texto.
@@ -281,6 +282,54 @@ void main() {
 
     expect(find.text('Edita tu reporte'), findsOneWidget);
     expect(find.text('Elevador del edificio 3 sin servicio'), findsOneWidget);
+  });
+
+  group('actualizar el detalle', () {
+    testWidgets('el aviso de actualizar vuelve a pedir el reporte', (
+      tester,
+    ) async {
+      final repositorio = RepositorioPrueba();
+      final sesion = await abrirDetalle(tester, 1, repositorio: repositorio);
+      expect(repositorio.detallesPedidos, 1);
+
+      // Lo que hacen el botón Actualizar de la web y agitar el teléfono.
+      sesion.avisarCambio();
+      await tester.pumpAndSettle();
+
+      expect(repositorio.detallesPedidos, 2);
+      // Sigue mostrando el reporte, sin quedarse en "Cargando".
+      expect(find.text('Rampa rota en el edificio 1'), findsOneWidget);
+    });
+
+    testWidgets('al salir del detalle ya no escucha los avisos', (
+      tester,
+    ) async {
+      final repositorio = RepositorioPrueba();
+      final sesion = await abrirDetalle(tester, 1, repositorio: repositorio);
+
+      await tester.pumpWidget(const SizedBox());
+      sesion.avisarCambio();
+      await tester.pumpAndSettle();
+
+      expect(repositorio.detallesPedidos, 1);
+    });
+
+    testWidgets('cancelar desde el detalle lo recarga una sola vez', (
+      tester,
+    ) async {
+      final repositorio = RepositorioPrueba();
+      await abrirDetalle(tester, 2, repositorio: repositorio);
+      expect(repositorio.detallesPedidos, 1);
+
+      await bajarHasta(tester, find.text('Cancelar'));
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Ya lo arreglaron');
+      await tester.tap(find.text('Cancelar reporte'));
+      await tester.pumpAndSettle();
+
+      expect(repositorio.detallesPedidos, 2);
+    });
   });
 
   testWidgets('se cancela con una razón y el recorrido lo muestra', (
