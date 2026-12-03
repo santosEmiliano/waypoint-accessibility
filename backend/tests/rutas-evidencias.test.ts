@@ -520,6 +520,8 @@ describe("GET /uploads/<archivo>", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toBe("image/jpeg");
+    // El navegador la trata como imagen aunque traiga otra cosa adentro
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
     expect(Buffer.from(res.body)).toEqual(jpeg);
   });
 
