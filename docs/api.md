@@ -1,6 +1,6 @@
 # API de Waypoint
 
-> **Versión 1: contrato de la API (issue #9).** Rutas, quién puede usarlas, lo que manda la app, lo que responde la API y sus errores. Se congela en la reunión del #10; después de eso, cualquier cambio se habla con el equipo antes de hacerse.
+> **Versión final (issue #58).** Rutas, quién puede usarlas, lo que manda la app, lo que responde la API y sus errores, tal como están en el backend. Empezó como el contrato del #9 y se fue actualizando en cada PR; esta versión se revisó contra el código.
 
 ## Flujo
 
@@ -145,7 +145,7 @@ Las fechas se devuelven en formato ISO 8601 (`2026-11-19T18:30:00Z`).
 - **Cerrar sesión** invalida el token también en el backend (`POST /auth/logout`), no solo en la app. Así, si alguien interceptó el token, deja de servir en cuanto el usuario cierra sesión. Después la app borra el token guardado.
 - La contraseña nunca se devuelve en una respuesta.
 
-Cómo se genera y se verifica el token, cuánto dura, qué lleva dentro y cómo se hace el hash de la contraseña lo define Julián en el middleware de autenticación (#22). Este contrato solo fija cómo lo recibe y lo manda la app.
+El token es un JWT que vence a las 8 horas (`JWT_EXPIRES_IN`). Cada token tiene una sesión en Redis y solo sirve mientras esa sesión exista. Qué lleva dentro, cómo se revisa y cómo se guarda la contraseña (bcrypt) está en `docs/autenticacion.md`.
 
 Reglas de validación de los datos de la cuenta, iguales a los límites de la BD. Las aplica el middleware de validación (#34):
 
@@ -153,8 +153,10 @@ Reglas de validación de los datos de la cuenta, iguales a los límites de la BD
 |---|---|
 | `nombre_usuario` | Obligatorio, de 1 a 100 caracteres |
 | `correo_usuario` | Obligatorio, formato de correo, hasta 200 caracteres |
-| `contrasena_usuario` | Obligatoria, mínimo 8 caracteres |
+| `contrasena_usuario` | Obligatoria, mínimo 8 caracteres y máximo 72 bytes. bcrypt ignora lo que pasa de 72 bytes, y una letra con acento ocupa 2 |
 | `codigo` | Obligatorio, texto de 6 dígitos. Como número no se acepta, porque `042817` perdería el cero |
+
+En el login y en `contrasena_actual` la contraseña solo tiene que venir: el mínimo no se aplica, para que un cambio de regla no deje fuera a una cuenta que ya existe.
 
 ## Errores
 
@@ -484,7 +486,7 @@ Petición con al menos uno de los cambios. Para cambiar la contraseña se manda 
 
 Respuesta `200`: el `usuario` actualizado, igual que en `GET /auth/usuario`.
 
-El correo y el rol no se pueden cambiar; si la petición los trae, se ignoran.
+`contrasena_nueva` sigue las mismas reglas que en el registro. El correo y el rol no se pueden cambiar; si la petición los trae, se ignoran.
 
 Errores: `400 VALIDACION`, `422 CONTRASENA_INCORRECTA` (la contraseña actual no coincide).
 
@@ -494,7 +496,7 @@ Sin cuerpo; solo el token. Respuesta `204` sin contenido.
 
 A partir de ese momento el token responde `401 NO_AUTENTICADO` en cualquier ruta, aunque no haya vencido. Si el token ya no era válido, también responde `204`, para que la app pueda cerrar sesión sin importar el estado del token.
 
-Cómo se invalida el token (sesiones guardadas en la BD, lista de tokens revocados u otra forma) lo define Julián junto con el middleware de autenticación (#22).
+Cerrar sesión borra la sesión del token en Redis; por eso el token deja de servir aunque el JWT no haya vencido.
 
 ### Catálogos
 
