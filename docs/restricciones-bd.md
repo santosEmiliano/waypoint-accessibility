@@ -75,6 +75,6 @@ No se agregaron índices.
 
 ## Aplicar los cambios
 
-En desarrollo: `npm run db:deploy` desde `backend/` (`db:migrate` solo lo usa quien crea una migración nueva). En el servidor: `npm run db:deploy` por el túnel (ver `docs/despliegue-bd.md`).
+En desarrollo: `npm run db:deploy` desde `backend/` (`db:migrate` solo lo usa quien crea una migración nueva). En el servidor se aplican solas: el contenedor del backend corre `prisma migrate deploy` antes de arrancar, así que basta con `./scripts/desplegar.sh` después del merge (ver `docs/despliegue-backend.md`). Si una migración falla, el backend no arranca y el script muestra sus últimos logs.
 
 Si una BD ya tiene datos que no cumplen un `CHECK` nuevo, esa sentencia falla. En MySQL los cambios de estructura no se deshacen solos: lo que la migración aplicó antes de fallar se queda, Prisma la marca como fallida y `db:deploy` no deja aplicar nada más (error `P3009`). Para salir hay que corregir los datos, deshacer a mano lo que sí se aplicó, marcarla con `npx prisma migrate resolve --rolled-back <nombre_de_la_migracion>` y volver a correr `db:deploy`. Por eso conviene buscar antes los datos que no cumplen, con consultas como `SELECT * FROM reportes WHERE latitud_reporte NOT BETWEEN -90 AND 90`.

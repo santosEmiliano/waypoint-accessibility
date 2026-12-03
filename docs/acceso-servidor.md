@@ -55,6 +55,42 @@ ssh root@IP_DEL_SERVIDOR
 
 La primera vez pregunta si confías en el servidor (`Are you sure you want to continue connecting?`): escribe `yes`. Si ves algo como `root@waypoint:~#`, ya estás dentro. Para salir: `exit`.
 
+**Si sale `Permission denied (publickey)`:** el servidor no reconoce tu llave. Lo típico es que la guardaste con otro nombre (no `id_ed25519`), y `ssh` solo prueba los nombres de siempre. Dile cuál usar:
+
+```bash
+ssh -i ~/.ssh/NOMBRE_DE_TU_LLAVE root@IP_DEL_SERVIDOR
+```
+
+Para no escribirlo cada vez, agrégalo a `~/.ssh/config` (en Windows, `C:\Users\TU_USUARIO\.ssh\config`, sin extensión):
+
+```
+Host waypoint
+  HostName IP_DEL_SERVIDOR
+  User root
+  IdentityFile ~/.ssh/NOMBRE_DE_TU_LLAVE
+```
+
+Y desde ahí entras con `ssh waypoint`. Si aun así falla, manda otra vez tu llave pública: puede que Julián tenga una distinta.
+
+## 5. Dónde está cada cosa
+
+| Qué | Dónde |
+|---|---|
+| El proyecto | `/opt/waypoint` (al entrar caes en `/root`, que está vacío) |
+| Las contraseñas | `/opt/waypoint/.env`. Empieza con punto: se ve con `ls -a` |
+| La BD, las sesiones, las fotos y los certificados | Volúmenes de Docker, no carpetas normales (`docker volume ls`) |
+| Los datos de la presentación | `/root/fotos-registros` (ver el paso 8 de `docs/despliegue-bd.md`) |
+
+Comandos que sirven, desde `/opt/waypoint`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps            # los 4 servicios y si están sanos
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f backend
+./scripts/desplegar.sh                                                         # después de cada merge a main
+```
+
+Para saber si el servidor está arriba sin entrar: `ping IP_DEL_SERVIDOR` (el firewall deja pasar el ping).
+
 **Para ver la BD en MySQL Workbench**, abre un túnel en una terminal y déjala abierta:
 
 ```bash
@@ -66,5 +102,7 @@ En Workbench conéctate a `127.0.0.1`, puerto `3307`. El usuario y la contraseñ
 ## Cuidado
 
 - Entras como `root`: puedes borrar todo con un comando. Si no sabes qué hace algo, pregunta antes.
-- **Nunca** corras `docker compose down -v`: borra la BD completa.
+- **Nunca** corras `docker compose down -v`: borra la BD completa, las fotos y los certificados.
+- `./scripts/reiniciar-bd.sh` también borra todo (pide escribir `BORRAR`). Avisa al equipo antes de correrlo.
+- No edites archivos del repo en el servidor: los cambios van por PR. Si hay archivos editados, `desplegar.sh` se detiene.
 - Si cambias de computadora o pierdes la llave, crea una nueva y manda la nueva pública. Julián quita la anterior.
