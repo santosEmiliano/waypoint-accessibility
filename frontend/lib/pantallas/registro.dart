@@ -1,24 +1,35 @@
 import 'package:flutter/material.dart';
 
 import '../componentes/campo_waypoint.dart';
+import '../modelos/registro_pendiente.dart';
 import '../servicios/error_api.dart';
 import '../servicios/sesion.dart';
 import '../utilidades/validadores.dart';
 
 /// Formulario para crear la cuenta con nombre, correo y contraseña.
 /// Lo muestra [PantallaAcceso] debajo de la cabecera.
+///
+/// Al mandarlo no se crea la cuenta todavía: se manda un código al correo y
+/// se pasa a escribirlo.
 class FormularioRegistro extends StatefulWidget {
   const FormularioRegistro({
     super.key,
     required this.sesion,
-    required this.alEntrar,
+    required this.alVerificar,
     required this.alIrAEntrar,
+    this.nombreInicial = '',
+    this.correoInicial = '',
   });
 
   final Sesion sesion;
 
-  /// Se llama cuando la cuenta ya se creó y la sesión quedó iniciada.
-  final VoidCallback alEntrar;
+  /// Se llama cuando el código ya se mandó al correo, con el nombre que se
+  /// escribió (para no perderlo si la persona regresa a cambiar el correo).
+  final void Function(RegistroPendiente pendiente, String nombre) alVerificar;
+
+  /// Lo que ya se había escrito, por si se regresa desde el código.
+  final String nombreInicial;
+  final String correoInicial;
 
   /// Se llama al tocar «Entra».
   final VoidCallback alIrAEntrar;
@@ -29,8 +40,8 @@ class FormularioRegistro extends StatefulWidget {
 
 class _EstadoFormularioRegistro extends State<FormularioRegistro> {
   final _llave = GlobalKey<FormState>();
-  final _nombre = TextEditingController();
-  final _correo = TextEditingController();
+  late final _nombre = TextEditingController(text: widget.nombreInicial);
+  late final _correo = TextEditingController(text: widget.correoInicial);
   final _contrasena = TextEditingController();
   bool _ocupado = false;
   // Problemas por campo que devolvió el servidor.
@@ -51,13 +62,13 @@ class _EstadoFormularioRegistro extends State<FormularioRegistro> {
       _errores = {};
     });
     try {
-      await widget.sesion.registrar(
+      final pendiente = await widget.sesion.registrar(
         _nombre.text.trim(),
         _correo.text.trim(),
         _contrasena.text,
       );
       if (!mounted) return;
-      widget.alEntrar();
+      widget.alVerificar(pendiente, _nombre.text.trim());
     } on ErrorApi catch (e) {
       if (!mounted) return;
       if (e.codigo == 'CORREO_REGISTRADO') {

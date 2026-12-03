@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../modelos/registro_pendiente.dart';
 import '../modelos/usuario.dart';
 import 'almacen_local.dart';
 import 'config_api.dart';
@@ -98,13 +99,21 @@ class Sesion {
     await _entrar(await repositorio.iniciarSesion(correo, contrasena));
   }
 
-  Future<void> registrar(
+  /// Empieza el registro. La cuenta no se crea todavía: se manda un código al
+  /// correo y la sesión se abre con [verificarCorreo].
+  Future<RegistroPendiente> registrar(
     String nombre,
     String correo,
     String contrasena,
-  ) async {
-    await _entrar(await repositorio.registrar(nombre, correo, contrasena));
+  ) => repositorio.registrar(nombre, correo, contrasena);
+
+  /// Crea la cuenta con el código del correo y abre la sesión.
+  Future<void> verificarCorreo(String correo, String codigo) async {
+    await _entrar(await repositorio.verificarCorreo(correo, codigo));
   }
+
+  Future<RegistroPendiente> reenviarCodigo(String correo) =>
+      repositorio.reenviarCodigo(correo);
 
   Future<void> _entrar(Acceso acceso) async {
     usuario = acceso.usuario;

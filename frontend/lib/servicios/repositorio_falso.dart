@@ -4,6 +4,7 @@ import '../modelos/categoria.dart';
 import '../modelos/estado.dart';
 import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
+import '../modelos/registro_pendiente.dart';
 import '../modelos/reporte.dart';
 import '../modelos/usuario.dart';
 import 'datos_ejemplo.dart';
@@ -26,6 +27,12 @@ class RepositorioFalso implements RepositorioWaypoint {
   Usuario? _actual;
   // Los datos de ejemplo usan ids bajos, lo nuevo empieza desde aquí.
   int _siguienteId = 100;
+
+  // Registros que ya mandaron su código y esperan a que se confirme el correo.
+  final _pendientes = <String, _Pendiente>{};
+
+  /// Sin correo de verdad, el código de los datos de ejemplo es siempre este.
+  static const codigoDeEjemplo = '123456';
 
   // Ayudas internas
 
@@ -207,7 +214,7 @@ class RepositorioFalso implements RepositorioWaypoint {
   }
 
   @override
-  Future<Acceso> registrar(
+  Future<RegistroPendiente> registrar(
     String nombre,
     String correo,
     String contrasena,
@@ -233,18 +240,69 @@ class RepositorioFalso implements RepositorioWaypoint {
       );
     }
 
+    // Como en la API, la cuenta se crea hasta confirmar el correo.
+    _pendientes[correoLimpio] = _Pendiente(nombre.trim(), contrasena);
+    return _pendiente(correoLimpio);
+  }
+
+  @override
+  Future<Acceso> verificarCorreo(String correo, String codigo) async {
+    await _espera();
+    final correoLimpio = correo.trim().toLowerCase();
+    final pendiente = _pendientes[correoLimpio];
+    if (pendiente == null) throw _codigoVencido();
+    if (!RegExp(r'^\d{6}$').hasMatch(codigo)) {
+      throw _validacion({'codigo': 'Deben ser 6 dígitos'});
+    }
+
+    if (codigo != codigoDeEjemplo) {
+      pendiente.intentos--;
+      if (pendiente.intentos <= 0) {
+        // Con 5 intentos fallidos se borra el registro pendiente.
+        _pendientes.remove(correoLimpio);
+        throw _codigoVencido();
+      }
+      throw ErrorApi(
+        codigo: 'CODIGO_INCORRECTO',
+        mensaje: 'El código no es correcto',
+        intentosRestantes: pendiente.intentos,
+      );
+    }
+
+    _pendientes.remove(correoLimpio);
     // Toda cuenta nueva se crea con rol usuario.
     final usuario = Usuario(
       id: _siguienteId++,
-      nombre: nombre.trim(),
+      nombre: pendiente.nombre,
       correo: correoLimpio,
       rol: 'usuario',
       creacion: DateTime.now(),
     );
-    _cuentas.add(CuentaEjemplo(usuario: usuario, contrasena: contrasena));
+    _cuentas.add(
+      CuentaEjemplo(usuario: usuario, contrasena: pendiente.contrasena),
+    );
     _actual = usuario;
     return Acceso(usuario: usuario, token: 'token-falso-${usuario.id}');
   }
+
+  @override
+  Future<RegistroPendiente> reenviarCodigo(String correo) async {
+    await _espera();
+    final correoLimpio = correo.trim().toLowerCase();
+    if (!_pendientes.containsKey(correoLimpio)) throw _codigoVencido();
+    return _pendiente(correoLimpio);
+  }
+
+  RegistroPendiente _pendiente(String correo) => RegistroPendiente(
+    correo: correo,
+    venceEnSegundos: 600,
+    reenviarEnSegundos: 60,
+  );
+
+  ErrorApi _codigoVencido() => const ErrorApi(
+    codigo: 'CODIGO_VENCIDO',
+    mensaje: 'El código venció, crea tu cuenta otra vez',
+  );
 
   @override
   Future<Usuario> obtenerUsuario() async {
@@ -596,4 +654,13 @@ class RepositorioFalso implements RepositorioWaypoint {
     }
     return _anotar(id, 'accion_correctiva', descripcion: descripcion.trim());
   }
+}
+
+// Un registro que todavía no se confirma.
+class _Pendiente {
+  _Pendiente(this.nombre, this.contrasena);
+
+  final String nombre;
+  final String contrasena;
+  int intentos = 5;
 }

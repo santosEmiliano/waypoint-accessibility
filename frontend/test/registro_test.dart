@@ -83,13 +83,21 @@ void main() {
     expect(find.byType(DockFlotante), findsNothing);
   });
 
-  testWidgets('con datos correctos crea la cuenta y entra a la app', (
+  testWidgets('con datos correctos pide el código y con él entra a la app', (
     tester,
   ) async {
     await abrirRegistro(tester);
 
     await escribir(tester, 'Marta Ruiz', 'marta@ejemplo.com', 'contrasena123');
     await tester.tap(find.text('Crear cuenta'));
+    await tester.pumpAndSettle();
+
+    // La cuenta todavía no existe: falta confirmar el correo.
+    expect(find.text('Revisa tu correo'), findsOneWidget);
+    expect(find.textContaining('marta@ejemplo.com'), findsOneWidget);
+    expect(find.byType(DockFlotante), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '123456');
     await tester.pumpAndSettle();
 
     expect(find.byType(DockFlotante), findsOneWidget);

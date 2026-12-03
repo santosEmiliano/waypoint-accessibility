@@ -44,11 +44,7 @@ http.Response _json(Object cuerpo, [int codigo = 200]) => http.Response.bytes(
 
 http.Response _error(int codigo, String clave, String mensaje, [Map? campos]) =>
     _json({
-      'error': {
-        'codigo': clave,
-        'mensaje': mensaje,
-        'campos': ?campos,
-      },
+      'error': {'codigo': clave, 'mensaje': mensaje, 'campos': ?campos},
     }, codigo);
 
 void main() {
@@ -138,6 +134,119 @@ void main() {
     );
     expect(api.token, isNull);
     expect(avisos, 1);
+  });
+
+  test('el registro queda pendiente y todavía no hay token', () async {
+    final api = repo(
+      (_) => _json({
+        'mensaje': 'Te mandamos un código a tu correo',
+        'correo_usuario': 'ana@ejemplo.com',
+        'vence_en_segundos': 600,
+        'reenviar_en_segundos': 60,
+      }, 202),
+    );
+
+    final pendiente = await api.registrar(
+      'Ana López',
+      'ana@ejemplo.com',
+      'secreta123',
+    );
+
+    expect(pedida.method, 'POST');
+    expect(pedida.url.path, '/auth/registro');
+    expect(jsonDecode(pedida.body), {
+      'nombre_usuario': 'Ana López',
+      'correo_usuario': 'ana@ejemplo.com',
+      'contrasena_usuario': 'secreta123',
+    });
+    expect(pendiente.correo, 'ana@ejemplo.com');
+    expect(pendiente.venceEnSegundos, 600);
+    expect(pendiente.reenviarEnSegundos, 60);
+    expect(api.token, isNull);
+  });
+
+  test('verificar manda el código como texto y guarda el token', () async {
+    final api = repo(
+      (_) => _json({'token': 'abc123', 'usuario': _usuario}, 201),
+    );
+
+    final acceso = await api.verificarCorreo('ana@ejemplo.com', '042817');
+
+    expect(pedida.url.path, '/auth/verificar');
+    // Con ceros al inicio: tiene que seguir siendo texto.
+    expect(jsonDecode(pedida.body), {
+      'correo_usuario': 'ana@ejemplo.com',
+      'codigo': '042817',
+    });
+    expect(acceso.usuario.nombre, 'Ana López');
+    expect(api.token, 'abc123');
+  });
+
+  test('reenviar el código solo manda el correo', () async {
+    final api = repo(
+      (_) => _json({
+        'mensaje': 'Te mandamos un código a tu correo',
+        'correo_usuario': 'ana@ejemplo.com',
+        'vence_en_segundos': 600,
+        'reenviar_en_segundos': 60,
+      }, 202),
+    );
+
+    final pendiente = await api.reenviarCodigo('ana@ejemplo.com');
+
+    expect(pedida.url.path, '/auth/reenviar-codigo');
+    expect(jsonDecode(pedida.body), {'correo_usuario': 'ana@ejemplo.com'});
+    expect(pendiente.reenviarEnSegundos, 60);
+  });
+
+  test('un código incorrecto trae los intentos que quedan', () async {
+    final api = repo(
+      (_) => _json({
+        'error': {
+          'codigo': 'CODIGO_INCORRECTO',
+          'mensaje': 'El código no es correcto',
+          'intentos_restantes': 3,
+        },
+      }, 422),
+    );
+
+    await expectLater(
+      api.verificarCorreo('ana@ejemplo.com', '111111'),
+      throwsA(
+        isA<ErrorApi>()
+            .having((e) => e.esCodigoIncorrecto, 'incorrecto', true)
+            .having((e) => e.intentosRestantes, 'intentos', 3),
+      ),
+    );
+  });
+
+  test('pedir otro código muy pronto trae los segundos de espera', () async {
+    final api = repo(
+      (_) => http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'error': {
+              'codigo': 'DEMASIADOS_CODIGOS',
+              'mensaje': 'Espera un momento antes de pedir otro código',
+            },
+          }),
+        ),
+        429,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'retry-after': '37',
+        },
+      ),
+    );
+
+    await expectLater(
+      api.reenviarCodigo('ana@ejemplo.com'),
+      throwsA(
+        isA<ErrorApi>()
+            .having((e) => e.esDemasiadosCodigos, 'demasiados', true)
+            .having((e) => e.reintentarEnSegundos, 'espera', 37),
+      ),
+    );
   });
 
   test('un login incorrecto no se confunde con la sesión vencida', () async {
