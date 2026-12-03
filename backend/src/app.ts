@@ -13,8 +13,14 @@ const app = express();
 // Express manda "X-Powered-By: Express" en cada respuesta, Se quito para que no se sepa en que esta hecho el servidor. (Esto lo hago más que nada para practicar seguridad)
 app.disable('x-powered-by');
 
+// Se usa nosniff para que el navegador use el Content-Type que mandamos y no adivine el tipo por el contenido. 
+// Asi una foto de /uploads nunca se interpreta como HTML o script, aunque alguien meta codigo dentro.
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+});
+
 // Sin CORS_ORIGIN no se permite ningún origen web, varios se separan con comas.
-// trim quita el espacio después de cada coma, con él, el origen ya no coincide y el navegador bloquea sin avisar.
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN

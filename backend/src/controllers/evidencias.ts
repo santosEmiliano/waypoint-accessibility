@@ -2,13 +2,18 @@
 
 //----------- IMPORTACIONES -----------
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, statfs, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
-import { guardarEvidencia, listarEvidencias, type Evidencia, type TipoEvidencia } from "../db/evidencias";
+import { contarEvidenciasPorTipo, guardarEvidencia, listarEvidencias, type Evidencia, type TipoEvidencia } from "../db/evidencias";
 import { obtenerReporte, ORDEN_ESTADO_INICIAL, ORDENES_CON_ACCIONES } from "../db/reportes";
 import { enviarError } from "../errores";
-import { CARPETA_UPLOADS } from "../middlewares/subida";
+import { CARPETA_UPLOADS, MIN_DISCO_LIBRE_MB } from "../middlewares/subida";
+
+// ----------- CONSTANTES -----------
+
+// Limite de fotos por reporte (5 - usuario, 5 - atencion)
+export const MAX_FOTOS_POR_TIPO = 5;
 
 // ----------- FUNCIONES -----------
 
@@ -61,10 +66,24 @@ export async function subir(req: Request, res: Response) {
     tipo = "atencion";
   }
 
+  // Se revisa el tope antes de escribir la foto, cada tipo cuenta aparte.
+  if ((await contarEvidenciasPorTipo(reporte.idReporte))[tipo] >= MAX_FOTOS_POR_TIPO) {
+    const deQuien = tipo === "reporte" ? "del reporte" : "de la atención";
+    return enviarError(res, 422, "LIMITE_FOTOS", `El reporte ya tiene las ${MAX_FOTOS_POR_TIPO} fotos ${deQuien} que se permiten`);
+  }
+
   // El nombre original no se usa, el servidor genera uno al azar
   const nombre = `${randomUUID()}.jpg`;
   const destino = path.join(CARPETA_UPLOADS, nombre);
   await mkdir(CARPETA_UPLOADS, { recursive: true });
+
+  // Freno de disco para que no se llene.
+  const disco = await statfs(CARPETA_UPLOADS);
+  if (disco.bavail * disco.bsize - archivo.size < MIN_DISCO_LIBRE_MB * 1024 * 1024) {
+    console.error(`Subida rechazada: quedan menos de ${MIN_DISCO_LIBRE_MB} MB libres en el disco`);
+    return enviarError(res, 507, "SIN_ESPACIO", "El servidor no tiene espacio para más fotos. Intenta más tarde");
+  }
+
   await writeFile(destino, archivo.buffer);
 
   try {

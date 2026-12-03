@@ -1,12 +1,15 @@
-// Recibe la foto de POST /reportes/:id/evidencias en memoria. El controlador revisa que sea JPEG y la escribe.
+// Recibe la foto de POST /reportes/:id/evidencias en memoria. El controlador revisa que sea JPEG.
 import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
 import multer from "multer";
 
-// Carpeta donde se guardan las fotos, relativa a backend/
+// Carpeta donde se guardan las fotos.
 export const CARPETA_UPLOADS = path.resolve(process.env.UPLOADS_DIR || "uploads");
 
 export const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 5;
+
+// Espacio que siempre se deja libre en el disco, para que MySQL y Redis no se queden sin donde escribir
+export const MIN_DISCO_LIBRE_MB = Number(process.env.MIN_DISCO_LIBRE_MB) || 1024;
 
 // Una sola foto por peticion y casi nada de texto.
 const subida = multer({
