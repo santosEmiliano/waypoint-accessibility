@@ -74,7 +74,9 @@ services:
     environment:
       API_DOMINIO: ${API_DOMINIO:-api.waypoint.lifestyle}
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # La carpeta y no el archivo: git pull reemplaza el Caddyfile por uno nuevo, y un archivo
+      # montado solo seguiría apuntando al viejo
+      - ./caddy:/etc/caddy:ro
       # Los certificados. Si se pierden, Caddy los vuelve a pedir, y Let's Encrypt limita cuántos da por semana
       - caddy_datos:/data
       - caddy_config:/config
