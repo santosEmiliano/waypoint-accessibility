@@ -62,6 +62,8 @@ Qué hace:
 | Esquema | Ruta | Qué revisa |
 |---|---|---|
 | `registro` | `POST /auth/registro` | Nombre (1–100), correo (formato, hasta 200), contraseña (mínimo 8, máximo 72 bytes) |
+| `verificarCorreo` | `POST /auth/verificar` | Correo y código: texto de 6 dígitos exactos. Como número no se acepta, porque `042817` perdería el cero |
+| `reenviarCodigo` | `POST /auth/reenviar-codigo` | Correo |
 | `login` | `POST /auth/login` | Correo y contraseña. A la contraseña solo le pide que venga, sin el mínimo, para no dejar fuera a una cuenta vieja si la regla cambia |
 | `actualizarUsuario` | `PUT /auth/usuario` | Nombre opcional; contraseña actual y nueva van juntas; al menos un cambio |
 | `crearReporte` | `POST /reportes` | Título (1–200), descripción (1–2000), categoría, ubicación (1–255), coordenadas opcionales y juntas |

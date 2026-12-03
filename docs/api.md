@@ -12,7 +12,9 @@ flowchart TD
 
     subgraph acceso ["1. Acceso"]
         salud["GET /health"]
-        registro["POST /auth/registro"]
+        registro["POST /auth/registro (manda un código al correo)"]
+        verificar["POST /auth/verificar (crea la cuenta)"]
+        reenviar["POST /auth/reenviar-codigo"]
         login["POST /auth/login"]
         sesion["GET /auth/usuario (devuelve el rol)"]
         perfil["PUT /auth/usuario (nombre o contraseña)"]
@@ -52,7 +54,9 @@ flowchart TD
 
     bd[("BD (funciones de Julián)")]
 
-    inicio --> salud --> registro --> login --> sesion
+    inicio --> salud --> registro --> verificar --> sesion
+    registro -.-> reenviar -.-> verificar
+    salud --> login --> sesion
     sesion -.-> perfil
     sesion -.-> salir
     sesion --> catalogos --> rol
@@ -81,7 +85,7 @@ flowchart TD
     classDef error fill:#FEE2E2,stroke:#DC2626,color:#450A0A
     classDef exito fill:#BBF7D0,stroke:#15803D,color:#052E16
 
-    class inicio,salud,registro,login,sesion,perfil,salir,catalogos,listar,bd neutro
+    class inicio,salud,registro,verificar,reenviar,login,sesion,perfil,salir,catalogos,listar,bd neutro
     class crear,fotoReporte,editar,cancelar usuarioNodo
     class detalle,asignar,analisis,atencion,acciones,fotoAtencion operadorNodo
     class historial,verFotos,imagen seguimientoNodo
@@ -131,7 +135,7 @@ Las fechas se devuelven en formato ISO 8601 (`2026-11-19T18:30:00Z`).
 
 ## Autenticación
 
-- El login y el registro devuelven un **token**. La app lo guarda y lo manda en cada petición protegida:
+- El login y la verificación del correo (`POST /auth/verificar`, el último paso del registro) devuelven un **token**. La app lo guarda y lo manda en cada petición protegida:
 
   ```
   Authorization: Bearer <token>
@@ -150,6 +154,7 @@ Reglas de validación de los datos de la cuenta, iguales a los límites de la BD
 | `nombre_usuario` | Obligatorio, de 1 a 100 caracteres |
 | `correo_usuario` | Obligatorio, formato de correo, hasta 200 caracteres |
 | `contrasena_usuario` | Obligatoria, mínimo 8 caracteres |
+| `codigo` | Obligatorio, texto de 6 dígitos. Como número no se acepta, porque `042817` perdería el cero |
 
 ## Errores
 
@@ -200,6 +205,7 @@ La app decide que mostrar: puede pintar cada mensaje de `campos` debajo de su ca
 
 - **`campos` solo describe el formato** ("Formato inválido", "Es obligatorio"), nunca el contenido de la BD ("Este correo no existe").
 - **El login limita los intentos.** Después de 5 intentos fallidos con el mismo correo en 15 minutos, responde `429 DEMASIADOS_INTENTOS` hasta que pase la ventana, aunque la contraseña sea la correcta. El encabezado `Retry-After` dice cuántos segundos faltan. Un login correcto reinicia el contador.
+- **La cuenta se crea hasta que se confirma el correo.** El registro manda un código de 6 dígitos que vence en 10 minutos. Con 5 códigos incorrectos se borra el registro pendiente, y a un mismo correo se le manda como máximo un código cada 60 s y 5 por hora (`429 DEMASIADOS_CODIGOS`, con `Retry-After`). Así nadie crea cuentas con un correo que no es suyo ni usa el registro para llenar de correos la bandeja de otra persona. Los detalles están en `POST /auth/registro`.
 - **Las fotos tienen límites para que nadie llene el disco del servidor:** 5 de cada tipo por reporte, 30 subidas por hora por usuario (`MAX_SUBIDAS_HORA`) y un mínimo de espacio libre en el disco (`MIN_DISCO_LIBRE_MB`). Los detalles están en `POST /reportes/:id/evidencias`.
 - **Todas las respuestas llevan `X-Content-Type-Options: nosniff`**, para que el navegador use el `Content-Type` que manda el servidor y no adivine el tipo por el contenido. Así una foto de `/uploads` nunca se abre como página aunque traiga código adentro.
 
@@ -211,6 +217,7 @@ Respuestas correctas:
 |---|---|
 | `200` | La petición salió bien y devuelve datos (consultas, ediciones, cambios de estado, cancelaciones) |
 | `201` | Se creó algo nuevo (cuenta, reporte, evidencia, acción correctiva) |
+| `202` | Se aceptó, pero falta un paso: el registro y el reenvío mandaron el código, y la cuenta se crea al verificarlo |
 | `204` | Se completó sin nada que devolver (cerrar sesión) |
 
 Errores, con su `codigo`:
@@ -233,9 +240,13 @@ Errores, con su `codigo`:
 | `422` | `TRANSICION_INVALIDA` | El cambio de estado se salta un paso, retrocede o el reporte ya está Resuelto |
 | `422` | `FALTA_EVIDENCIA_ATENCION` | Se pide Resuelto sin ninguna foto de tipo `atencion` |
 | `422` | `LIMITE_FOTOS` | El reporte ya tiene las 5 fotos de ese tipo |
+| `422` | `CODIGO_INCORRECTO` | El código del correo no coincide. Trae `intentos_restantes` |
+| `422` | `CODIGO_VENCIDO` | El código venció, ya se usó, se acabaron los intentos o no hay registro pendiente. La app regresa al registro |
 | `429` | `DEMASIADOS_INTENTOS` | Demasiados intentos de login fallidos seguidos |
 | `429` | `DEMASIADAS_SUBIDAS` | El usuario pasó de `MAX_SUBIDAS_HORA` subidas de fotos en una hora |
+| `429` | `DEMASIADOS_CODIGOS` | Se pidió otro código antes de 60 s o ya van 5 en la hora a ese correo |
 | `500` | `ERROR_INTERNO` | Cualquier falla del servidor o de la BD |
+| `503` | `CORREO_NO_ENVIADO` | No se pudo mandar el correo con el código. Se puede intentar de nuevo enseguida |
 | `507` | `SIN_ESPACIO` | El disco del servidor se está quedando sin espacio y no acepta más fotos |
 
 La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con datos que ya existen (otro operador llegó primero, el correo ya está registrado); el `422` es una petición bien formada que rompe una regla del sistema (saltarse un estado, resolver sin foto).
@@ -247,7 +258,9 @@ La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con 
 | Método | Ruta | Quién | Para qué | Issue |
 |---|---|---|---|---|
 | `GET` | `/health` | Público | Comprobar que el servidor responde. La app lo usa para saber si hay conexión | #17 |
-| `POST` | `/auth/registro` | Público | Crear una cuenta con rol `usuario` | #24 |
+| `POST` | `/auth/registro` | Público | Empezar el registro: manda un código al correo. La cuenta todavía no se crea | #24, #140 |
+| `POST` | `/auth/verificar` | Público | Crear la cuenta con rol `usuario` con el código que llegó al correo, y entrar | #140 |
+| `POST` | `/auth/reenviar-codigo` | Público | Pedir otro código para un registro pendiente | #140 |
 | `POST` | `/auth/login` | Público | Iniciar sesión y recibir el token | #24 |
 | `GET` | `/auth/usuario` | Autenticado | Datos del usuario de la sesión, incluido su rol. Es la misma ruta para `usuario` y `operador` | #24 |
 | `PUT` | `/auth/usuario` | Autenticado | Editar su nombre o su contraseña desde la pantalla de perfil. Para cambiar la contraseña pide la actual. No permite cambiar el rol | #24 |
@@ -329,7 +342,45 @@ Petición:
 }
 ```
 
-Respuesta `201`. Devuelve el token para que la app entre sin pedir el login otra vez:
+**La cuenta todavía no se crea.** El registro queda pendiente por 10 minutos y se manda un código de 6 dígitos al correo. La cuenta se crea con `POST /auth/verificar`. Si la persona no lo verifica, el registro pendiente se borra solo y el correo queda libre.
+
+Respuesta `202`. Ya no trae token: la app pasa a la pantalla del código.
+
+```json
+{
+  "mensaje": "Te mandamos un código a tu correo",
+  "correo_usuario": "ana@ejemplo.com",
+  "vence_en_segundos": 600,
+  "reenviar_en_segundos": 60
+}
+```
+
+- `vence_en_segundos`: cuánto dura el código.
+- `reenviar_en_segundos`: cuánto falta para poder pedir otro con `POST /auth/reenviar-codigo`.
+
+Si la persona se registra otra vez con el mismo correo antes de verificar, vale el último registro: su código nuevo reemplaza al anterior.
+
+Errores:
+
+| Código | Cuándo |
+|---|---|
+| `400 VALIDACION` | Falta un campo o tiene formato inválido |
+| `409 CORREO_REGISTRADO` | El correo ya tiene cuenta. No se manda ningún correo |
+| `429 DEMASIADOS_CODIGOS` | Se pidió otro código antes de 60 s o ya van 5 en la hora. El encabezado `Retry-After` dice cuántos segundos faltan |
+| `503 CORREO_NO_ENVIADO` | No se pudo mandar el correo. Se puede intentar de nuevo enseguida |
+
+#### `POST /auth/verificar`
+
+Petición, con el código que llegó al correo. El código va como **texto**:
+
+```json
+{
+  "correo_usuario": "ana@ejemplo.com",
+  "codigo": "042817"
+}
+```
+
+Respuesta `201`. Crea la cuenta y devuelve el token para que la app entre sin pedir el login:
 
 ```json
 {
@@ -344,9 +395,47 @@ Respuesta `201`. Devuelve el token para que la app entre sin pedir el login otra
 }
 ```
 
-La cuenta siempre nace con rol `usuario`, aunque la petición mande otro.
+La cuenta siempre nace con rol `usuario`, aunque la petición del registro mande otro. Un código solo sirve una vez.
 
-Errores: `400 VALIDACION`, `409 CORREO_REGISTRADO`.
+Si el código no coincide, responde `422` con los intentos que quedan:
+
+```json
+{
+  "error": {
+    "codigo": "CODIGO_INCORRECTO",
+    "mensaje": "El código no es correcto",
+    "intentos_restantes": 4
+  }
+}
+```
+
+Errores:
+
+| Código | Cuándo |
+|---|---|
+| `400 VALIDACION` | El correo no es válido o el código no son 6 dígitos |
+| `422 CODIGO_INCORRECTO` | El código no coincide. Trae `intentos_restantes` (de 4 a 1) |
+| `422 CODIGO_VENCIDO` | El código venció, ya se usó, se acabaron los 5 intentos o no hay registro pendiente. La app regresa al registro |
+| `409 CORREO_REGISTRADO` | Alguien creó una cuenta con ese correo mientras el registro estaba pendiente |
+
+#### `POST /auth/reenviar-codigo`
+
+Petición:
+
+```json
+{ "correo_usuario": "ana@ejemplo.com" }
+```
+
+Respuesta `202`, igual que el registro. Manda un código nuevo con otros 10 minutos, y el anterior deja de servir.
+
+Errores:
+
+| Código | Cuándo |
+|---|---|
+| `400 VALIDACION` | El correo no es válido |
+| `422 CODIGO_VENCIDO` | No hay registro pendiente con ese correo (venció o nunca se registró). La app regresa al registro |
+| `429 DEMASIADOS_CODIGOS` | Antes de 60 s desde el último código, o ya van 5 en la hora. Con `Retry-After` |
+| `503 CORREO_NO_ENVIADO` | No se pudo mandar el correo |
 
 #### `POST /auth/login`
 
@@ -359,7 +448,7 @@ Petición:
 }
 ```
 
-Respuesta `200`: igual que el registro (`token` y `usuario`).
+Respuesta `200`: igual que `POST /auth/verificar` (`token` y `usuario`).
 
 Errores: `400 VALIDACION` (falta un campo), `401 CREDENCIALES_INVALIDAS`, `429 DEMASIADOS_INTENTOS`.
 
