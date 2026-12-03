@@ -69,7 +69,7 @@ Cada parte documenta aquí su instalación y ejecución cuando queda lista.
 
 - **Base de datos:** ver [Base de datos](#base-de-datos).
 - **Backend:** ver [Backend](#backend).
-- **Frontend:** pendiente (Santos).
+- **Frontend:** ver [`frontend/README.md`](frontend/README.md): cómo correrlo contra la API y cómo compilarlo.
 
 Variables de entorno: copiar `.env.example` a `.env` y completar los valores.
 
@@ -198,4 +198,5 @@ Se agrega en `docs/` conforme avanza el proyecto:
 - [Funciones de acceso a datos](docs/db-functions.md) y [restricciones de la BD](docs/restricciones-bd.md) (Julián).
 - [Autenticación y roles](docs/autenticacion.md), [validación y sanitización](docs/validacion-sanitizacion.md) y [pruebas de los middlewares](docs/pruebas-middlewares.md) (Julián).
 - [Despliegue de la BD](docs/despliegue-bd.md) y [acceso al servidor](docs/acceso-servidor.md) (Julián).
+- [Despliegue de la web](docs/despliegue-web.md) y [README del frontend](frontend/README.md) (Santos).
 - [Despliegue del backend](docs/despliegue-backend.md) (Harim).
