@@ -17,6 +17,19 @@ class TemaWaypoint {
     Brightness.dark,
   );
 
+  /// El tema con las pantallas que aparecen con un desvanecido y no deslizándose
+  /// por el lado, para quien pidió menos movimiento.
+  static ThemeData sinMovimiento(ThemeData base) {
+    return base.copyWith(
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final plataforma in TargetPlatform.values)
+            plataforma: const _TransicionSinDeslizar(),
+        },
+      ),
+    );
+  }
+
   static const double radioCampo = 14;
   static const double radioBoton = 16;
   static const double altoBoton = 56;
@@ -152,5 +165,21 @@ class TemaWaypoint {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: c.guia),
     );
+  }
+}
+
+/// Cambio de pantalla sin movimiento: solo un desvanecido.
+class _TransicionSinDeslizar extends PageTransitionsBuilder {
+  const _TransicionSinDeslizar();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return FadeTransition(opacity: animation, child: child);
   }
 }

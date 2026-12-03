@@ -76,7 +76,9 @@ class _EstadoCabeceraMarca extends State<CabeceraMarca> {
     return TweenAnimationBuilder<double>(
       // 0 es la vista de entrar y 1 la de crear la cuenta.
       tween: Tween<double>(end: widget.registro ? 1 : 0),
-      duration: _duracion,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : _duracion,
       curve: _curva,
       builder: (context, t, _) {
         return Container(

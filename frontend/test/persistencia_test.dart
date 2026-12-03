@@ -42,6 +42,10 @@ class Servidor {
   bool tokenVencido = false;
   String titulo = 'Rampa rota en el edificio 1';
 
+  /// Cuánto tarda en responder los catálogos, para que lleguen después de que
+  /// la persona cerró la sesión.
+  Duration demoraCatalogos = Duration.zero;
+
   /// Las peticiones que llegaron, con su token.
   final pedidas = <String>[];
 
@@ -53,6 +57,9 @@ class Servidor {
 
   Future<http.Response> responder(http.Request p) async {
     if (caido) throw http.ClientException('Connection refused');
+    if (p.url.path == '/categorias' || p.url.path == '/estados') {
+      await Future<void>.delayed(demoraCatalogos);
+    }
     pedidas.add('${p.url.path} ${p.headers['Authorization'] ?? '-'}');
     if (tokenVencido && p.url.path != '/auth/login') {
       return _json({
@@ -73,6 +80,12 @@ class Servidor {
             'Resuelto',
           ].indexed)
             {'id_estado': i + 1, 'nombre_estado': n, 'orden_estado': i + 1},
+        ],
+      }),
+      '/categorias' => _json({
+        'categorias': [
+          {'id_categoria': 1, 'nombre_categoria': 'Rampas y accesos'},
+          {'id_categoria': 2, 'nombre_categoria': 'Otro'},
         ],
       }),
       '/reportes/resumen' => _json([
@@ -198,6 +211,32 @@ void main() {
         ),
       );
       sesion.dispose();
+    });
+
+    test(
+      'las categorías quedan guardadas al entrar, para el formulario',
+      () async {
+        final sesion = nuevaSesion();
+        await sesion.iniciarSesion('ana@ejemplo.com', 'secreta123');
+        // La carga de los catálogos va por detrás de la entrada.
+        await pumpEventQueue();
+
+        servidor.caido = true;
+        final categorias = await sesion.repositorio.listarCategorias();
+        expect(categorias.map((c) => c.nombre), ['Rampas y accesos', 'Otro']);
+        sesion.dispose();
+      },
+    );
+
+    test('si se cierra la sesión enseguida, no queda nada guardado', () async {
+      servidor.demoraCatalogos = const Duration(milliseconds: 60);
+      final sesion = nuevaSesion();
+      await sesion.iniciarSesion('ana@ejemplo.com', 'secreta123');
+      // Los catálogos todavía se están pidiendo cuando se cierra la sesión.
+      await sesion.cerrar();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(almacen.datos, isEmpty);
     });
 
     test('cada cuenta tiene su propia caché', () async {

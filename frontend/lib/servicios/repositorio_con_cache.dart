@@ -57,7 +57,9 @@ class RepositorioConCache implements RepositorioWaypoint {
     try {
       final valor = await pedir();
       sinConexion.value = false;
-      if (clave != null) {
+      // Si mientras tanto se cerró la sesión o se cambió de cuenta, la respuesta
+      // ya no se guarda, la caché de esa cuenta se acaba de borrar.
+      if (clave != null && clave == _clave(nombre)) {
         // Si no se pudo guardar, la consulta igual salió bien.
         try {
           await _almacen.guardar(clave, jsonEncode(aJson(valor)));

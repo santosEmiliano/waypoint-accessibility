@@ -105,6 +105,10 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
   Future<void> _cancelar(Reporte reporte) async {
     final cancelado = await showModalBottomSheet<bool>(
       context: context,
+      // Sin la hoja subiendo desde abajo si se pidió menos movimiento.
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,

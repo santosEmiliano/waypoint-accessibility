@@ -280,6 +280,10 @@ class _EstadoFormulario extends State<PantallaFormulario> {
   Future<bool> _confirmarCierre() async {
     final salir = await showModalBottomSheet<bool>(
       context: context,
+      // Sin la hoja subiendo desde abajo si se pidió menos movimiento.
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       useRootNavigator: true,
       showDragHandle: true,
       builder: (context) => _HojaCerrar(editando: _editando),

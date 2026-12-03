@@ -110,6 +110,22 @@ class Sesion {
     usuario = acceso.usuario;
     _cache?.idUsuario = acceso.usuario.id;
     await _guardarSesion();
+    unawaited(_precargarCatalogos());
+  }
+
+  // Guarda las categorías y los estados nada más entrar. El formulario de un
+  // reporte nuevo los necesita para abrirse, y si solo se guardaran al abrirlo
+  // con conexión, sin red no habría forma de llenarlo.
+  Future<void> _precargarCatalogos() async {
+    if (_cache == null || usuario == null) return;
+    try {
+      await Future.wait([
+        repositorio.listarCategorias(),
+        repositorio.listarEstados(),
+      ]);
+    } on ErrorApi {
+      // Si no se pudo, se piden cuando hagan falta.
+    }
   }
 
   /// Cierra la sesión. En la app se cierra siempre, aunque el servidor no
@@ -180,7 +196,7 @@ class Sesion {
       return false;
     }
     // Se confirma con el servidor sin hacer esperar a la persona.
-    unawaited(_confirmarUsuario());
+    unawaited(_confirmarUsuario().then((_) => _precargarCatalogos()));
     return true;
   }
 
