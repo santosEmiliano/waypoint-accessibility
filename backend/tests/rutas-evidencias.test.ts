@@ -79,6 +79,13 @@ vi.mock("../src/db/usuarios", async (importOriginal) => ({
   buscarUsuarioPorId: bd.buscarUsuarioPorId,
 }));
 vi.mock("../src/redis", () => ({ obtenerRedis: async () => redis.cliente }));
+// statfs real, pero espiado para simular un disco casi lleno
+const disco = vi.hoisted(() => ({ statfs: undefined as unknown as ReturnType<typeof vi.fn> }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  disco.statfs = vi.fn(original.statfs);
+  return { ...original, statfs: disco.statfs };
+});
 vi.mock("../src/auth/sesiones", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
   crearAlmacenRedis: () => almacen,
@@ -333,6 +340,37 @@ describe("POST /reportes/:id/evidencias", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.evidencia.tipo_evidencia).toBe("atencion");
+  });
+
+  // MIN_DISCO_LIBRE_MB no se cambia en estas pruebas: 1024 MB. Con bsize 1, bavail son bytes libres
+  const MIN_LIBRE = 1024 * 1024 * 1024;
+
+  it("responde 507 SIN_ESPACIO si la foto dejaría el disco con menos del mínimo libre", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+    disco.statfs.mockResolvedValueOnce({ bavail: MIN_LIBRE + jpeg.length - 1, bsize: 1 });
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenAna).attach("imagen", jpeg, "foto.jpg");
+
+    expect(res.status).toBe(507);
+    expect(res.body.error).toEqual({
+      codigo: "SIN_ESPACIO",
+      mensaje: "El servidor no tiene espacio para más fotos. Intenta más tarde",
+    });
+    expect(bd.guardarEvidencia).not.toHaveBeenCalled();
+    expect(archivos()).toEqual([]);
+    // Queda en la consola del servidor para que alguien se entere
+    expect(consola).toHaveBeenCalledWith(expect.stringContaining("menos de 1024 MB libres"));
+  });
+
+  it("acepta la foto si después de escribirla queda justo el mínimo libre", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+    disco.statfs.mockResolvedValueOnce({ bavail: MIN_LIBRE + jpeg.length, bsize: 1 });
+
+    const res = await request(app).post("/reportes/7/evidencias").set(tokenAna).attach("imagen", jpeg, "foto.jpg");
+
+    expect(res.status).toBe(201);
+    expect(disco.statfs).toHaveBeenCalledWith(carpeta);
   });
 
   it("si la BD falla borra la foto que ya había escrito", async () => {
