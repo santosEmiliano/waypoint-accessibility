@@ -1,6 +1,6 @@
 // Envío del código por correo (src/correo.ts). Sin internet: fetch se simula
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { armarCorreoCodigo, CorreoNoEnviadoError, enviarCodigo } from "../src/correo";
+import { armarCorreoCodigo, CorreoNoEnviadoError, enviarCodigo, LOGO_CID } from "../src/correo";
 
 const datos = { correo: "ana@ejemplo.com", nombre: "Ana López", codigo: "042817", minutos: 10 };
 
@@ -37,6 +37,19 @@ describe("enviarCodigo con RESEND_API_KEY", () => {
     expect(cuerpo.subject).toContain("042817");
     expect(cuerpo.text).toContain("042817");
     expect(cuerpo.html).toContain("042817");
+  });
+
+  it("adjunta el logo dentro del correo y el HTML lo usa con cid:", async () => {
+    fetchFalso.mockResolvedValue(new Response("{}", { status: 200 }));
+
+    await enviarCodigo(datos);
+
+    const cuerpo = JSON.parse(fetchFalso.mock.calls[0][1].body);
+    expect(cuerpo.attachments).toHaveLength(1);
+    expect(cuerpo.attachments[0].content_id).toBe(LOGO_CID);
+    // Es un PNG en base64 (los PNG empiezan con los bytes 89 50 4E 47)
+    expect(Buffer.from(cuerpo.attachments[0].content, "base64").subarray(0, 4).toString("hex")).toBe("89504e47");
+    expect(cuerpo.html).toContain(`cid:${LOGO_CID}`);
   });
 
   it("usa CORREO_REMITENTE si está en el .env", async () => {
@@ -89,12 +102,22 @@ describe("enviarCodigo sin RESEND_API_KEY", () => {
 
 describe("armarCorreoCodigo", () => {
   it("escapa el nombre en el HTML, porque lo escribe la persona", () => {
-    const { html, texto } = armarCorreoCodigo({ ...datos, nombre: '<img src=x onerror="alert(1)">' });
+    // Sin espacios, porque el saludo solo usa el primer nombre
+    const { html, texto } = armarCorreoCodigo({ ...datos, nombre: '<img/src=x/onerror="alert(1)">' });
 
-    expect(html).not.toContain("<img");
-    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    // El único <img> es el del logo, no el del nombre
+    expect(html).not.toContain("<img/src=x");
+    expect(html).toContain("&lt;img/src=x/onerror=&quot;alert(1)&quot;&gt;");
     // En el texto plano no hace falta escapar
-    expect(texto).toContain("<img");
+    expect(texto).toContain("<img/src=x");
+  });
+
+  it("saluda solo con el primer nombre", () => {
+    const { html, texto } = armarCorreoCodigo({ ...datos, nombre: "  Ana   López Díaz " });
+
+    expect(texto).toContain("Hola, Ana.");
+    expect(html).toContain("Hola, Ana.");
+    expect(html).not.toContain("López");
   });
 
   it("dice cuántos minutos dura el código", () => {

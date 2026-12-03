@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-label="Waypoint">
+  <!-- Logo de Waypoint: una W que recorre los puntos y se ilumina hasta el punto amarillo (el destino).
+       Fuente del PNG que va en el correo (logo-correo.png). Los colores son los de la app. -->
+  <rect width="192" height="192" fill="#1A1B18"/>
+  <!-- Los puntos grises -->
+  <circle cx="50.6" cy="50.5" r="12.4" fill="#D2D3CC"/>
+  <circle cx="96.2" cy="50.5" r="12.4" fill="#D2D3CC"/>
+  <circle cx="96.2" cy="141" r="12.4" fill="#D2D3CC"/>
+  <!-- El camino: cada tramo más claro que el anterior -->
+  <g stroke="#D9B654" stroke-width="8.3" stroke-linecap="butt" fill="none">
+    <line x1="50.6" y1="50.5" x2="50.6" y2="141" stroke-opacity="0.45"/>
+    <line x1="50.6" y1="141" x2="96.2" y2="95.6" stroke-opacity="0.55"/>
+    <line x1="96.2" y1="95.6" x2="141.8" y2="141" stroke-opacity="0.72"/>
+    <line x1="141.8" y1="141" x2="141.8" y2="80.4" stroke-opacity="0.88"/>
+  </g>
+  <!-- Los puntos por los que pasa el camino -->
+  <circle cx="50.6" cy="141" r="12.4" fill="#D9B654" fill-opacity="0.55"/>
+  <circle cx="96.2" cy="95.6" r="12.4" fill="#D9B654" fill-opacity="0.6"/>
+  <circle cx="141.8" cy="141" r="12.4" fill="#D9B654" fill-opacity="0.75"/>
+  <!-- El destino -->
+  <circle cx="141.8" cy="50.5" r="20.2" fill="#D9B654"/>
+</svg>
