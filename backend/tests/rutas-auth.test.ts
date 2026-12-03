@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { HASH_FALSO, hashearContrasena, verificarContrasena } from "../src/auth/contrasenas";
 import { crearAlmacenMemoria } from "../src/auth/sesiones";
 import { emitirToken, leerToken } from "../src/auth/token";
+import { CorreoNoEnviadoError } from "../src/correo";
 import { CorreoDuplicadoError, type UsuarioConHash, type UsuarioPublico } from "../src/db/usuarios";
 
 const bd = vi.hoisted(() => ({ crearUsuario: vi.fn(), buscarUsuarioPorCorreo: vi.fn(),
@@ -61,6 +62,67 @@ const redis = vi.hoisted(() => {
   };
 });
 vi.mock("../src/redis", () => ({ obtenerRedis: async () => redis.cliente }));
+// Registro pendiente en memoria. Su comportamiento real contra Redis lo prueba
+// tests/registro-pendiente.integracion.test.ts; aquí se prueba qué responde cada ruta
+const pendientes = vi.hoisted(() => {
+  type Pendiente = { datos: { nombre: string; correo: string; contrasenaHash: string }; codigo: string; intentos: number };
+  const registros = new Map<string, Pendiente>();
+  const esperas = new Map<string, number>();
+  const api = {
+    reservarEnvio: vi.fn(async (correo: string) => {
+      if (esperas.has(correo)) return esperas.get(correo)!;
+      esperas.set(correo, 60);
+      return null;
+    }),
+    liberarEspera: vi.fn(async (correo: string) => {
+      esperas.delete(correo);
+    }),
+    guardar: vi.fn(async (datos: Pendiente["datos"], codigo: string) => {
+      registros.set(datos.correo, { datos, codigo, intentos: 0 });
+    }),
+    obtenerNombre: vi.fn(async (correo: string) => registros.get(correo)?.datos.nombre ?? null),
+    reemplazarCodigo: vi.fn(async (correo: string, codigo: string) => {
+      const registro = registros.get(correo);
+      if (!registro) return false;
+      Object.assign(registro, { codigo, intentos: 0 });
+      return true;
+    }),
+    verificar: vi.fn(async (correo: string, codigo: string) => {
+      const registro = registros.get(correo);
+      if (!registro) return { estado: "vencido" };
+      if (registro.codigo === codigo) {
+        registros.delete(correo);
+        return { estado: "correcto", datos: registro.datos };
+      }
+      registro.intentos += 1;
+      if (registro.intentos >= 5) {
+        registros.delete(correo);
+        return { estado: "agotado" };
+      }
+      return { estado: "incorrecto", intentosRestantes: 5 - registro.intentos };
+    }),
+  };
+  return {
+    api,
+    limpiar() {
+      registros.clear();
+      esperas.clear();
+      for (const funcion of Object.values(api)) funcion.mockClear();
+    },
+    sinEspera: (correo: string) => esperas.delete(correo),
+  };
+});
+vi.mock("../src/auth/registro-pendiente", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/auth/registro-pendiente")>()),
+  crearRegistrosPendientes: () => pendientes.api,
+}));
+// El correo no se manda: se guarda el código que se habría mandado
+const correo = vi.hoisted(() => ({ enviarCodigo: vi.fn() }));
+vi.mock("../src/correo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/correo")>()),
+  enviarCodigo: correo.enviarCodigo,
+}));
+const ultimoCodigo = (): string => correo.enviarCodigo.mock.lastCall?.[0].codigo;
 vi.mock("../src/auth/sesiones", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
   crearAlmacenRedis: () => almacen,
@@ -91,6 +153,9 @@ beforeAll(() => {
 beforeEach(() => {
   almacen = crearAlmacenMemoria();
   redis.limpiar();
+  pendientes.limpiar();
+  correo.enviarCodigo.mockReset();
+  correo.enviarCodigo.mockResolvedValue(undefined);
   bd.crearUsuario.mockReset();
   bd.buscarUsuarioPorCorreo.mockReset();
   bd.buscarUsuarioPorId.mockReset();
@@ -99,11 +164,120 @@ beforeEach(() => {
 });
 
 describe("POST /auth/registro", () => {
-  it("responde 201 con el token y el usuario en el formato del contrato", async () => {
-    // Aunque la BD devolviera el hash, la respuesta no lo trae
-    bd.crearUsuario.mockResolvedValue({ ...ana, contrasenaUsuario: "$2b$12$hash" });
+  it("responde 202 con el formato del contrato, sin token ni cuenta todavía", async () => {
+    const res = await request(app).post("/auth/registro").send(registro);
+
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({
+      mensaje: "Te mandamos un código a tu correo",
+      correo_usuario: "ana@ejemplo.com",
+      vence_en_segundos: 600,
+      reenviar_en_segundos: 60,
+    });
+    expect(res.body.token).toBeUndefined();
+    expect(bd.crearUsuario).not.toHaveBeenCalled();
+    expect(almacen.tamano()).toBe(0);
+  });
+
+  it("manda un código de 6 dígitos al correo, con el nombre y los 10 minutos", async () => {
+    await request(app).post("/auth/registro").send(registro);
+
+    expect(correo.enviarCodigo).toHaveBeenCalledOnce();
+    expect(correo.enviarCodigo).toHaveBeenCalledWith({
+      correo: "ana@ejemplo.com",
+      nombre: "Ana López",
+      codigo: expect.stringMatching(/^\d{6}$/),
+      minutos: 10,
+    });
+  });
+
+  it("guarda el registro pendiente con el hash de la contraseña, no la contraseña, e ignora un rol enviado", async () => {
+    await request(app).post("/auth/registro").send({ ...registro, rol: "operador", id_rol: 2 });
+
+    expect(pendientes.api.guardar).toHaveBeenCalledOnce();
+    const [datos, codigo] = pendientes.api.guardar.mock.calls[0]!;
+    expect(Object.keys(datos).sort()).toEqual(["contrasenaHash", "correo", "nombre"]);
+    expect(datos.contrasenaHash).toMatch(/^\$2[aby]\$12\$/);
+    expect(datos.contrasenaHash).not.toContain(registro.contrasena_usuario);
+    // Se guarda el mismo código que se mandó
+    expect(codigo).toBe(ultimoCodigo());
+  });
+
+  it("guarda el correo en minúsculas y sin espacios", async () => {
+    await request(app).post("/auth/registro").send({ ...registro, correo_usuario: "  Ana@Ejemplo.COM " });
+
+    expect(pendientes.api.guardar.mock.calls[0]![0].correo).toBe("ana@ejemplo.com");
+    expect(correo.enviarCodigo.mock.calls[0]![0].correo).toBe("ana@ejemplo.com");
+  });
+
+  it("responde 409 CORREO_REGISTRADO si el correo ya tiene cuenta, sin mandar ningún correo", async () => {
+    bd.buscarUsuarioPorCorreo.mockResolvedValue({ ...ana, contrasenaUsuario: "$2b$12$hash" });
 
     const res = await request(app).post("/auth/registro").send(registro);
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: { codigo: "CORREO_REGISTRADO", mensaje: "Ya existe una cuenta con ese correo" },
+    });
+    expect(correo.enviarCodigo).not.toHaveBeenCalled();
+    expect(pendientes.api.guardar).not.toHaveBeenCalled();
+  });
+
+  it("responde 429 DEMASIADOS_CODIGOS con Retry-After si pide otro antes de tiempo, sin mandar correo", async () => {
+    pendientes.api.reservarEnvio.mockResolvedValueOnce(42);
+
+    const res = await request(app).post("/auth/registro").send(registro);
+
+    expect(res.status).toBe(429);
+    expect(res.body.error.codigo).toBe("DEMASIADOS_CODIGOS");
+    expect(res.headers["retry-after"]).toBe("42");
+    expect(correo.enviarCodigo).not.toHaveBeenCalled();
+  });
+
+  it("responde 503 CORREO_NO_ENVIADO si no se pudo mandar, quita la espera y no filtra el motivo", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    correo.enviarCodigo.mockRejectedValue(new CorreoNoEnviadoError("Resend respondió 403 llave inválida"));
+
+    const res = await request(app).post("/auth/registro").send(registro);
+
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: { codigo: "CORREO_NO_ENVIADO", mensaje: "No pudimos mandar el código. Intenta de nuevo en un momento" },
+    });
+    expect(res.text).not.toContain("Resend");
+    expect(pendientes.api.liberarEspera).toHaveBeenCalledWith("ana@ejemplo.com");
+    expect(consola).toHaveBeenCalledWith(expect.stringContaining("403"));
+    consola.mockRestore();
+  });
+
+  it("responde 400 VALIDACION si faltan campos, sin llegar a la BD ni mandar correo", async () => {
+    const res = await request(app).post("/auth/registro").send({ correo_usuario: "no-es-correo" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe("VALIDACION");
+    expect(Object.keys(res.body.error.campos).sort()).toEqual([
+      "contrasena_usuario",
+      "correo_usuario",
+      "nombre_usuario",
+    ]);
+    expect(bd.buscarUsuarioPorCorreo).not.toHaveBeenCalled();
+    expect(correo.enviarCodigo).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /auth/verificar", () => {
+  // Se registra y regresa el código que se habría mandado al correo
+  async function registrarse(): Promise<string> {
+    await request(app).post("/auth/registro").send(registro);
+    return ultimoCodigo();
+  }
+
+  it("con el código correcto crea la cuenta y responde 201 con el token y el usuario del contrato", async () => {
+    // Aunque la BD devolviera el hash, la respuesta no lo trae
+    bd.crearUsuario.mockResolvedValue({ ...ana, contrasenaUsuario: "$2b$12$hash" });
+    const codigo = await registrarse();
+
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -119,50 +293,168 @@ describe("POST /auth/registro", () => {
     expect(res.text).not.toContain("$2b$");
   });
 
-  it("el token es del usuario nuevo y su sesión queda abierta", async () => {
+  it("crea la cuenta con los datos del registro pendiente, y el token es del usuario nuevo con su sesión abierta", async () => {
     bd.crearUsuario.mockResolvedValue(ana);
+    const codigo = await registrarse();
 
-    const res = await request(app).post("/auth/registro").send(registro);
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
+    expect(bd.crearUsuario).toHaveBeenCalledOnce();
+    const datos = bd.crearUsuario.mock.calls[0]![0];
+    expect(datos.nombre).toBe("Ana López");
+    expect(datos.correo).toBe("ana@ejemplo.com");
+    expect(await verificarContrasena(registro.contrasena_usuario, datos.contrasenaHash)).toBe(true);
     expect(leerToken(res.body.token)?.idUsuario).toBe(5);
     expect(almacen.tamano()).toBe(1);
   });
 
-  it("guarda el hash de la contraseña, no la contraseña, e ignora un rol enviado", async () => {
+  it("el mismo código no sirve dos veces", async () => {
     bd.crearUsuario.mockResolvedValue(ana);
+    const codigo = await registrarse();
+    await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
-    await request(app).post("/auth/registro").send({ ...registro, rol: "operador", id_rol: 2 });
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("CODIGO_VENCIDO");
     expect(bd.crearUsuario).toHaveBeenCalledOnce();
-    const datos = bd.crearUsuario.mock.calls[0]?.[0];
-    expect(Object.keys(datos).sort()).toEqual(["contrasenaHash", "correo", "nombre"]);
-    expect(datos.contrasenaHash).toMatch(/^\$2[aby]\$12\$/);
-    expect(datos.contrasenaHash).not.toContain(registro.contrasena_usuario);
   });
 
-  it("responde 409 CORREO_REGISTRADO si el correo ya tiene cuenta, sin abrir sesión", async () => {
-    bd.crearUsuario.mockRejectedValue(new CorreoDuplicadoError());
+  it("responde 422 CODIGO_INCORRECTO con los intentos que quedan, sin crear la cuenta", async () => {
+    const codigo = await registrarse();
+    const otro = codigo === "000000" ? "111111" : "000000";
 
-    const res = await request(app).post("/auth/registro").send(registro);
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: otro });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({
+      error: { codigo: "CODIGO_INCORRECTO", mensaje: "El código no es correcto", intentos_restantes: 4 },
+    });
+    expect(bd.crearUsuario).not.toHaveBeenCalled();
+  });
+
+  it("al 5.º código incorrecto responde 422 CODIGO_VENCIDO y ya no acepta el bueno", async () => {
+    const codigo = await registrarse();
+    const otro = codigo === "000000" ? "111111" : "000000";
+    for (let i = 0; i < 4; i++) {
+      await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: otro });
+    }
+
+    const quinto = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: otro });
+    const bueno = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
+
+    expect(quinto.status).toBe(422);
+    expect(quinto.body.error).toEqual({ codigo: "CODIGO_VENCIDO", mensaje: "Se acabaron los intentos. Regístrate de nuevo" });
+    expect(bueno.body.error.codigo).toBe("CODIGO_VENCIDO");
+    expect(bd.crearUsuario).not.toHaveBeenCalled();
+  });
+
+  it("responde 422 CODIGO_VENCIDO si no hay registro pendiente", async () => {
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: "042817" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toEqual({
+      codigo: "CODIGO_VENCIDO",
+      mensaje: "El código venció o ya se usó. Regístrate de nuevo",
+    });
+    expect(bd.crearUsuario).not.toHaveBeenCalled();
+  });
+
+  it("responde 409 CORREO_REGISTRADO si alguien creó la cuenta mientras tanto, sin abrir sesión", async () => {
+    bd.crearUsuario.mockRejectedValue(new CorreoDuplicadoError());
+    const codigo = await registrarse();
+
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({
-      error: { codigo: "CORREO_REGISTRADO", mensaje: "Ya existe una cuenta con ese correo" },
-    });
+    expect(res.body.error.codigo).toBe("CORREO_REGISTRADO");
     expect(almacen.tamano()).toBe(0);
   });
 
-  it("responde 400 VALIDACION si faltan campos, sin llegar a la BD", async () => {
-    const res = await request(app).post("/auth/registro").send({ correo_usuario: "no-es-correo" });
+  it.each([
+    ["con 5 dígitos", "12345"],
+    ["con letras", "12a456"],
+    ["como número", 123456],
+    ["vacío", ""],
+  ])("responde 400 VALIDACION si el código viene %s, sin revisar el registro", async (_caso, codigo) => {
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo });
 
     expect(res.status).toBe(400);
-    expect(res.body.error.codigo).toBe("VALIDACION");
-    expect(Object.keys(res.body.error.campos).sort()).toEqual([
-      "contrasena_usuario",
-      "correo_usuario",
-      "nombre_usuario",
-    ]);
-    expect(bd.crearUsuario).not.toHaveBeenCalled();
+    expect(Object.keys(res.body.error.campos)).toEqual(["codigo"]);
+    expect(pendientes.api.verificar).not.toHaveBeenCalled();
+  });
+
+  it("acepta el correo con mayúsculas y espacios, como el registro", async () => {
+    bd.crearUsuario.mockResolvedValue(ana);
+    const codigo = await registrarse();
+
+    const res = await request(app).post("/auth/verificar").send({ correo_usuario: " ANA@ejemplo.com", codigo });
+
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("POST /auth/reenviar-codigo", () => {
+  it("manda un código nuevo y responde 202; el anterior deja de servir", async () => {
+    bd.crearUsuario.mockResolvedValue(ana);
+    await request(app).post("/auth/registro").send(registro);
+    const anterior = ultimoCodigo();
+    pendientes.sinEspera("ana@ejemplo.com");
+
+    const res = await request(app).post("/auth/reenviar-codigo").send({ correo_usuario: "ana@ejemplo.com" });
+
+    expect(res.status).toBe(202);
+    expect(res.body.correo_usuario).toBe("ana@ejemplo.com");
+    expect(correo.enviarCodigo).toHaveBeenCalledTimes(2);
+    expect(correo.enviarCodigo.mock.lastCall![0]).toMatchObject({ correo: "ana@ejemplo.com", nombre: "Ana López" });
+    const nuevo = ultimoCodigo();
+    if (nuevo !== anterior) {
+      const conAnterior = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: anterior });
+      expect(conAnterior.body.error.codigo).toBe("CODIGO_INCORRECTO");
+    }
+    const conNuevo = await request(app).post("/auth/verificar").send({ correo_usuario: "ana@ejemplo.com", codigo: nuevo });
+    expect(conNuevo.status).toBe(201);
+  });
+
+  it("responde 422 CODIGO_VENCIDO si no hay registro pendiente, sin mandar correo ni gastar un envío", async () => {
+    const res = await request(app).post("/auth/reenviar-codigo").send({ correo_usuario: "ana@ejemplo.com" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.codigo).toBe("CODIGO_VENCIDO");
+    expect(correo.enviarCodigo).not.toHaveBeenCalled();
+    expect(pendientes.api.reservarEnvio).not.toHaveBeenCalled();
+  });
+
+  it("responde 429 DEMASIADOS_CODIGOS con Retry-After si lo pide antes de los 60 s", async () => {
+    await request(app).post("/auth/registro").send(registro);
+
+    const res = await request(app).post("/auth/reenviar-codigo").send({ correo_usuario: "ana@ejemplo.com" });
+
+    expect(res.status).toBe(429);
+    expect(res.body.error.codigo).toBe("DEMASIADOS_CODIGOS");
+    expect(res.headers["retry-after"]).toBe("60");
+    expect(correo.enviarCodigo).toHaveBeenCalledOnce();
+  });
+
+  it("responde 503 CORREO_NO_ENVIADO si no se pudo mandar, y quita la espera", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    await request(app).post("/auth/registro").send(registro);
+    pendientes.sinEspera("ana@ejemplo.com");
+    correo.enviarCodigo.mockRejectedValue(new CorreoNoEnviadoError("Resend no respondió"));
+
+    const res = await request(app).post("/auth/reenviar-codigo").send({ correo_usuario: "ana@ejemplo.com" });
+
+    expect(res.status).toBe(503);
+    expect(res.body.error.codigo).toBe("CORREO_NO_ENVIADO");
+    expect(pendientes.api.liberarEspera).toHaveBeenCalledWith("ana@ejemplo.com");
+    consola.mockRestore();
+  });
+
+  it("responde 400 VALIDACION si el correo no es válido", async () => {
+    const res = await request(app).post("/auth/reenviar-codigo").send({ correo_usuario: "no-es-correo" });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.campos)).toEqual(["correo_usuario"]);
   });
 });
 

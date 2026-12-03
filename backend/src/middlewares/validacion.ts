@@ -137,6 +137,15 @@ export function contrasenaNueva(): Regla {
   };
 }
 
+// Codigo de verificación del correo: 6 dígitos, como texto.
+export function codigoVerificacion(): Regla {
+  return (valor) => {
+    if (vacio(valor)) return mal(MENSAJES.obligatorio);
+    if (typeof valor !== "string" || !/^\d{6}$/.test(valor.trim())) return mal("Deben ser 6 dígitos");
+    return bien(valor.trim());
+  };
+}
+
 // Contraseña que se va a comparar (login, contraseña actual): solo se pide que venga.
 // No se le aplica el mínimo, para que una regla nueva no deje fuera a una cuenta vieja.
 export function contrasenaGuardada(): Regla {

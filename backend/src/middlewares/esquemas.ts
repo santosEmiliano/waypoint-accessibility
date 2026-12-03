@@ -2,6 +2,7 @@
 // Uso: router.post("/reportes", autenticar, validar(esquemas.crearReporte), controlador)
 import {
   booleano,
+  codigoVerificacion,
   contrasenaGuardada,
   contrasenaNueva,
   correo,
@@ -82,6 +83,25 @@ export const esquemas = {
         nombre_usuario: texto({ max: 100 }),
         correo_usuario: correo({ max: 200 }),
         contrasena_usuario: contrasenaNueva(),
+      },
+    },
+  },
+
+  // POST /auth/verificar. El código que llegó al correo
+  verificarCorreo: {
+    body: {
+      campos: {
+        correo_usuario: correo({ max: 200 }),
+        codigo: codigoVerificacion(),
+      },
+    },
+  },
+
+  // POST /auth/reenviar-codigo
+  reenviarCodigo: {
+    body: {
+      campos: {
+        correo_usuario: correo({ max: 200 }),
       },
     },
   },
