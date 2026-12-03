@@ -18,6 +18,9 @@ class RepositorioPrueba extends RepositorioFalso {
   /// Cuántas veces se pidió la lista de reportes, con qué filtros.
   final pedidos = <({int? idEstado, int? limite, int desde})>[];
 
+  /// Cuántas veces se pidió el detalle de un reporte.
+  int detallesPedidos = 0;
+
   void _quizaFallar() {
     if (fallas > 0) {
       fallas--;
@@ -51,6 +54,7 @@ class RepositorioPrueba extends RepositorioFalso {
 
   @override
   Future<Reporte> obtenerReporte(int id) async {
+    detallesPedidos++;
     if (fallasDetalle > 0) {
       fallasDetalle--;
       throw const ErrorApi.sinConexion();
