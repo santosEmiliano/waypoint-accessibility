@@ -55,6 +55,20 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
   late Future<_Datos> _carga = _cargar();
   late final Dispositivo _dispositivo = widget.dispositivo ?? Dispositivo();
 
+  @override
+  void initState() {
+    super.initState();
+    // Cada vez que cambia algo (el botón Actualizar, agitar el teléfono, volver
+    // la conexión o una acción de este mismo detalle) se vuelve a pedir.
+    widget.sesion.cambiosReportes.addListener(_recargar);
+  }
+
+  @override
+  void dispose() {
+    widget.sesion.cambiosReportes.removeListener(_recargar);
+    super.dispose();
+  }
+
   Future<_Datos> _cargar() async {
     final repositorio = widget.sesion.repositorio;
     final id = widget.idReporte;
@@ -86,20 +100,17 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
   }
 
   // El formulario se abre encima del dock, igual que al reportar.
+  // Al guardar, el formulario avisa el cambio y con eso se recarga el detalle.
   Future<void> _editar(_Datos datos) async {
-    final editado = await Navigator.of(context, rootNavigator: true)
-        .push<Reporte>(
-          MaterialPageRoute(
-            builder: (_) => PantallaFormulario(
-              sesion: widget.sesion,
-              reporte: datos.reporte,
-              evidencias: datos.evidencias
-                  .where((e) => !e.esDeAtencion)
-                  .toList(),
-            ),
-          ),
-        );
-    if (editado != null && mounted) _recargar();
+    await Navigator.of(context, rootNavigator: true).push<Reporte>(
+      MaterialPageRoute(
+        builder: (_) => PantallaFormulario(
+          sesion: widget.sesion,
+          reporte: datos.reporte,
+          evidencias: datos.evidencias.where((e) => !e.esDeAtencion).toList(),
+        ),
+      ),
+    );
   }
 
   Future<void> _cancelar(Reporte reporte) async {
@@ -115,18 +126,17 @@ class _EstadoPantallaDetalle extends State<PantallaDetalle> {
       builder: (_) => _HojaCancelar(sesion: widget.sesion, reporte: reporte),
     );
     if (cancelado != true || !mounted) return;
+    // El aviso también recarga este detalle.
     widget.sesion.avisarCambio();
-    _recargar();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Se canceló el reporte')));
   }
 
-  // Después de cada acción del operador se vuelve a pedir el reporte y se
-  // avisa a la bandeja y al listado.
+  // Después de cada acción del operador se avisa el cambio: se vuelve a pedir
+  // el reporte, la bandeja y el listado.
   void _alCambiarOperador(String aviso) {
     widget.sesion.avisarCambio();
-    _recargar();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(aviso)));
