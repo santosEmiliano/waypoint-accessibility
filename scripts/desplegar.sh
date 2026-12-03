@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Despliega Waypoint en el servidor con lo último de main.
-# Se corre cada vez que se mergea algo, y también la primera vez:
+# Se corre cada vez que se mergea algo, y también la primera vez
 #   ./scripts/desplegar.sh
 #
 # No borra datos: La BD, las fotos, las sesiones y los certificados viven en volúmenes de Docker,
@@ -74,7 +74,9 @@ fi
 "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 
 # ----------- WEB (SANTOS) -----------
-# Aquí va el build de la web cuando esté lista. Ver el bloque comentado en caddy/Caddyfile.
+# La web no se construye aquí: se compila en una computadora y se sube a /srv/waypoint-web, que
+# Caddy sirve en https://waypoint.lifestyle (docs/despliegue-web.md). No hace falta desplegar para
+# actualizarla.
 
 # ----------- REVISIÓN FINAL -----------
 dominio=$(grep -E '^API_DOMINIO=' .env | cut -d= -f2- || true)

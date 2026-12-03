@@ -21,7 +21,7 @@ Cómo se pone el backend en internet con HTTPS (issue #47). Queda en **https://a
 |---|---|
 | `backend/Dockerfile` | La imagen del backend: Node 22, el cliente de Prisma y las migraciones al arrancar. Corre sin root |
 | `docker-compose.prod.yml` | Agrega los servicios `backend` y `caddy` encima de MySQL y Redis |
-| `caddy/Caddyfile` | El dominio, el HTTPS, el tope de 6 MB por petición y el bloque comentado para la web |
+| `caddy/Caddyfile` | Los dominios (la API y la web), el HTTPS y el tope de 6 MB por petición |
 | `scripts/desplegar.sh` | Trae lo último de `main` y levanta todo. Se corre en cada despliegue |
 | `scripts/reiniciar-bd.sh` | Deja la BD vacía con los catálogos y el operador. **Borra todos los datos** |
 
@@ -48,7 +48,7 @@ Debe responder la IP del droplet. Si no, Caddy no puede sacar el certificado.
 | `NODE_ENV` | `production` |
 | `JWT_SECRET` | **Al menos 32 caracteres.** Con menos, el backend arranca pero falla al iniciar sesión o registrarse |
 | `SEED_OPERADOR_CORREO` y `SEED_OPERADOR_CONTRASENA` | El operador real. Los usa `reiniciar-bd.sh` |
-| `CORS_ORIGIN` | Vacío mientras no haya web. La app del celular no lo necesita |
+| `CORS_ORIGIN` | `https://waypoint.lifestyle`, el origen de la web. La app del celular no lo necesita. Si queda vacío, el navegador bloquea las respuestas de la API |
 | `DATABASE_URL` y `REDIS_URL` | **No se cambian.** El compose arma las del backend con `mysql` y `redis`; las del `.env` se quedan con `127.0.0.1` para el túnel SSH |
 
 Para revisar el largo de `JWT_SECRET` sin que se vea en pantalla:
@@ -134,15 +134,15 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f caddy
 
 `ps` debe mostrar los 4 servicios arriba, y MySQL, Redis y el backend con `(healthy)`. En `logs`, `Ctrl+C` sale sin detener nada. Los logs del backend y de Caddy guardan hasta 30 MB cada uno y después se borran los más viejos.
 
-## 5. Web (Santos)
+## 5. Web
 
-Hay un espacio listo para cuando esté el build de la web:
+La web (los archivos que genera `flutter build web`) se sirve en `https://waypoint.lifestyle` con el mismo Caddy. Se **compila en la computadora**, no en el servidor, y se sube a `/srv/waypoint-web`, la carpeta que Caddy lee (`docker-compose.prod.yml` la monta en `/srv/web`). Para actualizar la web no hace falta desplegar: se sube la carpeta y ya.
 
-1. En `caddy/Caddyfile`, quitar los `#` del bloque `# Web (Santos)`. Sirve la web en `https://waypoint.lifestyle`.
-2. En `docker-compose.prod.yml`, montar en Caddy la carpeta con los archivos de la web en `/srv/web`.
-3. En `scripts/desplegar.sh`, en la sección `WEB (SANTOS)`, los pasos para generar o traer el build.
-4. En el `.env` del servidor, `CORS_ORIGIN=https://waypoint.lifestyle`, para que el backend acepte las peticiones de la web.
-5. En Hostinger, un registro `A` de `@` que apunte a la IP del droplet.
+La guía completa está en [`despliegue-web.md`](despliegue-web.md). Lo que hay que tener en el servidor:
+
+1. **Hostinger:** un registro `A` de `@` que apunte a la IP del droplet, y el `CNAME` de `www`. Ya están.
+2. **El `.env` del servidor:** `CORS_ORIGIN=https://waypoint.lifestyle`, para que el backend acepte las peticiones de la web.
+3. **Desplegar:** `./scripts/desplegar.sh`. Recrea el backend con el `CORS_ORIGIN` nuevo, monta la carpeta de la web en Caddy y le pide que lea el `Caddyfile` nuevo. Caddy saca el certificado de `waypoint.lifestyle` la primera vez, y `www.waypoint.lifestyle` redirige al dominio sin `www`.
 
 ## Ojo
 
