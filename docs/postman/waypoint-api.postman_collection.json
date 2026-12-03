@@ -3503,6 +3503,1580 @@
           }
         }
       ]
+    },
+    {
+      "name": "Pruebas",
+      "item": [
+        {
+          "name": "Permisos",
+          "item": [
+            {
+              "name": "LoginUsuario - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol usuario\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"usuario\");",
+                      "});",
+                      "// Variable local: solo dura la corrida y no se exporta",
+                      "pm.variables.set(\"token_usuario\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_usuario}}\",\n  \"contrasena_usuario\": \"{{contrasena_usuario}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "LoginOtroUsuario - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol usuario\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"usuario\");",
+                      "});",
+                      "pm.variables.set(\"token_otro_usuario\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_otro_usuario}}\",\n  \"contrasena_usuario\": \"{{contrasena_otro_usuario}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "LoginOperador - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol operador\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"operador\");",
+                      "});",
+                      "pm.variables.set(\"token_operador\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_operador}}\",\n  \"contrasena_usuario\": \"{{contrasena_operador}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCrea - 201",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const { reporte } = pm.response.json();",
+                      "pm.test(\"Se crea en Reportado y sin operador\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(reporte.estado.orden_estado).to.eql(1);",
+                      "  pm.expect(reporte.operador).to.be.null;",
+                      "});",
+                      "pm.variables.set(\"id_reporte\", reporte.id_reporte);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Prueba de permisos y estados\",\n  \"descripcion_reporte\": \"Reporte creado por la carpeta Pruebas de la colección.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OtroUsuarioVe - 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// 404 y no 403, para no revelar que el reporte existe",
+                      "pm.test(\"Otro usuario no ve el reporte\", () => {",
+                      "  pm.response.to.have.status(404);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"NO_ENCONTRADO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_otro_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioAsigna - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede tomar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "asignar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCambiaEstado - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede cambiar el estado\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioRegistraAccion - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede registrar acciones\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Intento de un usuario\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "acciones"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorEdita - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador no puede editar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Prueba de permisos y estados\",\n  \"descripcion_reporte\": \"Intento de edición del operador.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorCancela - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador no puede cancelar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"razon_cancelacion_reporte\": \"Intento del operador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "cancelar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorNoAsignado - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Sin tomar el reporte, el operador no cambia el estado\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorAsigna - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador toma el reporte\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.operador).to.not.be.null;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "asignar"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Transiciones",
+          "item": [
+            {
+              "name": "SaltarPaso - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// De Reportado a En atención: se salta En análisis",
+                      "pm.test(\"No se puede saltar un paso\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"TRANSICION_INVALIDA\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 3\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PasarAEnAnalisis - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Pasa al siguiente estado\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.estado.orden_estado).to.eql(2);",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2,\n  \"descripcion_historial\": \"Se revisó en sitio\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "DobleClic - 409",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// Pide el estado en el que ya está: no avanza dos veces",
+                      "pm.test(\"Un doble clic no lo mueve otra vez\", () => {",
+                      "  pm.response.to.have.status(409);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"ESTADO_DESACTUALIZADO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Retroceder - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"No se puede regresar a Reportado\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"TRANSICION_INVALIDA\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "EstadoNoExiste - 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Rechaza un estado que no existe\", () => {",
+                      "  pm.response.to.have.status(400);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"VALIDACION\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 99\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCancelaEnAnalisis - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// Solo se cancela mientras está en Reportado",
+                      "pm.test(\"No se cancela si ya está en Análisis\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"REPORTE_NO_EDITABLE\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "cancelar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PasarAEnAtencion - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Pasa a En atención\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.estado.orden_estado).to.eql(3);",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 3\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCreaOtro - 201",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const { reporte } = pm.response.json();",
+                      "pm.test(\"Se crea el reporte que se va a cancelar\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "pm.variables.set(\"id_reporte_cancelado\", reporte.id_reporte);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Prueba de reporte cancelado\",\n  \"descripcion_reporte\": \"Reporte creado por la carpeta Pruebas para cancelarlo.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorAsignaOtro - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// Tomarlo no cambia el estado: sigue en Reportado y se puede cancelar",
+                      "pm.test(\"El operador lo toma y sigue en Reportado\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.estado.orden_estado).to.eql(1);",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte_cancelado}}/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte_cancelado}}",
+                    "asignar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCancela - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El creador lo cancela en Reportado\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.cancelado_reporte).to.be.true;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"razon_cancelacion_reporte\": \"Ya lo repararon\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte_cancelado}}/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte_cancelado}}",
+                    "cancelar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "EstadoCancelado - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Un reporte cancelado ya no cambia de estado\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"REPORTE_NO_EDITABLE\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte_cancelado}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte_cancelado}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Evidencia",
+          "item": [
+            {
+              "name": "ResolverSinFoto - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// Para Resuelto hace falta al menos una foto de tipo atencion",
+                      "pm.test(\"No se resuelve sin foto de la atención\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"FALTA_EVIDENCIA_ATENCION\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioSubeFoto - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// El usuario solo sube fotos en Reportado: su foto no puede contar como atención",
+                      "pm.test(\"El usuario ya no sube fotos en En atención\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"REPORTE_NO_EDITABLE\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "evidencias"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorSubeFoto - 201",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"La foto del operador queda como atención\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(pm.response.json().evidencia.tipo_evidencia).to.eql(\"atencion\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "evidencias"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "ResolverConFoto - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Con la foto de la atención pasa a Resuelto\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.estado.orden_estado).to.eql(4);",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 4,\n  \"descripcion_historial\": \"Se reparó y se subió la foto de la atención\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "AccionResuelto - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Un reporte Resuelto ya no admite acciones\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"REPORTE_NO_EDITABLE\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Se revisó otra vez\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "acciones"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "FotoResuelto - 422",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Un reporte Resuelto ya no admite fotos\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"REPORTE_NO_EDITABLE\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "evidencias"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ],
+      "description": "Pruebas automaticas de los permisos de cada rol, las transiciones de estado y la regla de la evidencia. Se corre la carpeta completa con el Runner (clic derecho en `Pruebas` → Run folder) y cada peticion revisa sola su respuesta con el script de Scripts → Post-response.\n\nLas peticiones van en orden y cada una depende de las anteriores: `Permisos` inicia sesión con dos usuarios y el operador y crea el reporte de prueba, `Transiciones` lo lleva hasta En atencion y `Evidencia` lo pasa a Resuelto. Los tokens y los ids se guardan con `pm.variables`, que solo existen mientras dura la corrida, por eso no funcionan si se mandan una por una ni si se corre una subcarpeta sola. Cada corrida crea sus propios reportes, asi que se puede repetir las veces que se quiera.\n\nAntes de correrla:\n\n- El backend levantado en `localhost:3000` con MySQL y Redis (`docker compose up -d` y `npm run dev`).\n    \n- Dos cuentas con rol `usuario`, creadas con el registro (en local, sin `RESEND_API_KEY`, el codigo sale en la consola del backend), y el operador de la semilla (`SEED_OPERADOR_CORREO` y `SEED_OPERADOR_CONTRASENA` del `.env`).\n    \n- En la pestaña Variables de la coleccion, el valor de `correo_usuario`, `contrasena_usuario`, `correo_otro_usuario`, `contrasena_otro_usuario`, `correo_operador` y `contrasena_operador`. Los valores se quedan en el Postman de cada quien: No se comparten con Share y no salen al exportar.\n    \n- Una foto `foto-prueba.jpg` en la carpeta de trabajo de Postman (`%userprofile%\\Postman\\files` en Windows). Si `UsuarioSubeFoto`, `OperadorSubeFoto` o `FotoResuelto` responden 400, hay que volver a elegir el archivo en su Body.\n    \n- En el Runner, \"Keep variable values\" desmarcada.\n    \n\nCada corrida sube 3 fotos, que cuentan para el limite de `MAX_SUBIDAS_HORA` (30 por hora en el `.env.example`).\n\n**Resultado esperado: 29 pruebas en verde (12 de Permisos, 11 de Transiciones y 6 de Evidencia)**"
+    }
+  ],
+  "variable": [
+    {
+      "key": "correo_usuario",
+      "value": ""
+    },
+    {
+      "key": "contrasena_usuario",
+      "value": ""
+    },
+    {
+      "key": "correo_otro_usuario",
+      "value": ""
+    },
+    {
+      "key": "contrasena_otro_usuario",
+      "value": ""
+    },
+    {
+      "key": "correo_operador",
+      "value": ""
+    },
+    {
+      "key": "contrasena_operador",
+      "value": ""
     }
   ]
 }
