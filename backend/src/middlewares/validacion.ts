@@ -113,7 +113,7 @@ export function unoDe(valores: readonly string[]): Regla {
   };
 }
 
-const PATRON_CORREO =/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PATRON_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Correo con formato válido. Se guarda en minúsculas (lo hace también normalizarCorreo en la BD)
 export function correo({ max }: { max: number }): Regla {

@@ -16,11 +16,13 @@ Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` 
 - El token es un **JWT HS256** firmado con `JWT_SECRET` (mínimo 16 caracteres). Si falta o es corto, el servidor arranca igual, pero se niega a firmar o revisar tokens: cada login y cada ruta protegida responde `500 ERROR_INTERNO` y la causa sale en la consola, en vez de firmar con un secreto débil. Vence a las `JWT_EXPIRES_IN` (8 h por defecto).
 - Solo lleva el id del usuario (`sub`) y el id de la sesión (`jti`). **El rol no va en el token**: se lee de la BD en cada petición, así que un cambio de rol surte efecto al instante.
 - Cada token tiene una **sesión en Redis** (`sesion:<jti>`) que Redis borra sola cuando el token vence. Un token solo sirve mientras su sesión exista: al cerrar sesión se borra y el token responde `401` aunque no haya vencido.
+- Cada usuario tiene además la lista de sus sesiones (`sesiones-usuario:<id>`), para poder cerrarlas todas de una vez. La lista vence junto con su sesión más nueva.
 
 | Función | Para qué |
 |---|---|
 | `emitirToken(almacen, idUsuario)` | Crea el token y su sesión. Se usa en `POST /auth/verificar` (al crear la cuenta) y `POST /auth/login` |
 | `cerrarSesion(almacen, token)` | Borra la sesión. Se usa en `POST /auth/logout`. Si el token ya no era válido no hace nada, y el logout igual responde `204` |
+| `cerrarOtrasSesiones(almacen, token)` | Cierra todas las demás sesiones del dueño del token y deja abierta la del token. Es para `PUT /auth/usuario` cuando cambia la contraseña: quien la cambió sigue dentro y cualquier otro dispositivo tiene que volver a iniciar sesión |
 | `leerToken(token)` | Devuelve `{ idUsuario, idSesion }` o `null` si es inválido, alterado o vencido |
 
 La sesión guarda el id de su usuario, y `autenticar` revisa que coincida con el del token. Así, alguien que consiguiera el secreto no podría usar el id de su propia sesión en un token con el id de otra persona.
@@ -74,8 +76,12 @@ app.get("/admin/reportes", autenticar, soloOperador, (req, res) => { /* ... */ }
 
 Redis debe estar levantado (`docker compose up -d`) para cualquier ruta protegida. Si no responde, esas rutas contestan `500` en unos segundos (ver `docs/pruebas-middlewares.md`).
 
-## Qué falta (lo hace la API, #24)
+## Lo que falta conectar en la API
 
-- Las rutas `/auth/*`: validar el cuerpo, llamar a `crearUsuario`, `buscarUsuarioPorCorreo`, `actualizarUsuario` (ver `docs/db-functions.md`) y a `emitirToken` / `cerrarSesion`.
-- El límite de intentos del login (`429 DEMASIADOS_INTENTOS`).
-- Quitar el hash antes de responder si se usa `buscarUsuarioPorCorreo`, que es la única función que lo devuelve.
+Las rutas `/auth/*`, el límite de intentos del login y quitar el hash antes de responder ya están hechos en la API (#24).
+
+Falta conectar `cerrarOtrasSesiones` en `PUT /auth/usuario` cuando cambia la contraseña, después de guardarla:
+
+```ts
+if (cambios.contrasenaHash) await cerrarOtrasSesiones(await almacenSesiones(), req.token!);
+```
