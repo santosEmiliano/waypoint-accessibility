@@ -4,6 +4,7 @@ import '../modelos/categoria.dart';
 import '../modelos/estado.dart';
 import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
+import '../modelos/registro_pendiente.dart';
 import '../modelos/reporte.dart';
 import '../modelos/usuario.dart';
 
@@ -16,7 +17,7 @@ enum OrdenReportes {
   actualizacion,
 }
 
-/// Lo que devuelven el registro y el inicio de sesión.
+/// Lo que devuelven el inicio de sesión y la confirmación del correo.
 class Acceso {
   final Usuario usuario;
   final String token;
@@ -35,7 +36,19 @@ abstract class RepositorioWaypoint {
 
   Future<Acceso> iniciarSesion(String correo, String contrasena);
 
-  Future<Acceso> registrar(String nombre, String correo, String contrasena);
+  /// Empieza el registro. La cuenta todavía no se crea: se manda un código al
+  /// correo y se crea al confirmarlo con [verificarCorreo].
+  Future<RegistroPendiente> registrar(
+    String nombre,
+    String correo,
+    String contrasena,
+  );
+
+  /// Crea la cuenta con el código que llegó al correo y deja la sesión abierta.
+  Future<Acceso> verificarCorreo(String correo, String codigo);
+
+  /// Manda otro código a un registro que sigue pendiente.
+  Future<RegistroPendiente> reenviarCodigo(String correo);
 
   Future<Usuario> obtenerUsuario();
 

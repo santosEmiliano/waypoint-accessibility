@@ -45,6 +45,97 @@ void main() {
       }
     });
 
+    test('el registro no crea la cuenta hasta confirmar el correo', () async {
+      final pendiente = await repo.registrar(
+        'Marta Ruiz',
+        'Marta@Ejemplo.com',
+        'contrasena123',
+      );
+      expect(pendiente.correo, 'marta@ejemplo.com');
+      expect(pendiente.reenviarEnSegundos, 60);
+
+      // Todavía no se puede entrar con esa cuenta.
+      await debeFallarCon(
+        repo.iniciarSesion('marta@ejemplo.com', 'contrasena123'),
+        'CREDENCIALES_INVALIDAS',
+      );
+
+      final acceso = await repo.verificarCorreo(
+        'marta@ejemplo.com',
+        RepositorioFalso.codigoDeEjemplo,
+      );
+      expect(acceso.usuario.nombre, 'Marta Ruiz');
+      expect(acceso.usuario.rol, 'usuario');
+      // Ya existe, así que se puede entrar.
+      final otraVez = await repo.iniciarSesion(
+        'marta@ejemplo.com',
+        'contrasena123',
+      );
+      expect(otraVez.usuario.id, acceso.usuario.id);
+    });
+
+    test('un código incorrecto dice cuántos intentos quedan', () async {
+      await repo.registrar('Marta', 'marta@ejemplo.com', 'contrasena123');
+
+      try {
+        await repo.verificarCorreo('marta@ejemplo.com', '000000');
+        fail('Debió lanzar un error');
+      } on ErrorApi catch (e) {
+        expect(e.codigo, 'CODIGO_INCORRECTO');
+        expect(e.intentosRestantes, 4);
+      }
+    });
+
+    test('con 5 códigos incorrectos se pierde el registro', () async {
+      await repo.registrar('Marta', 'marta@ejemplo.com', 'contrasena123');
+
+      for (var i = 0; i < 4; i++) {
+        await debeFallarCon(
+          repo.verificarCorreo('marta@ejemplo.com', '000000'),
+          'CODIGO_INCORRECTO',
+        );
+      }
+      await debeFallarCon(
+        repo.verificarCorreo('marta@ejemplo.com', '000000'),
+        'CODIGO_VENCIDO',
+      );
+      // Ni con el código bueno: hay que registrarse otra vez.
+      await debeFallarCon(
+        repo.verificarCorreo(
+          'marta@ejemplo.com',
+          RepositorioFalso.codigoDeEjemplo,
+        ),
+        'CODIGO_VENCIDO',
+      );
+    });
+
+    test('un código solo sirve una vez', () async {
+      await repo.registrar('Marta', 'marta@ejemplo.com', 'contrasena123');
+      await repo.verificarCorreo(
+        'marta@ejemplo.com',
+        RepositorioFalso.codigoDeEjemplo,
+      );
+
+      await debeFallarCon(
+        repo.verificarCorreo(
+          'marta@ejemplo.com',
+          RepositorioFalso.codigoDeEjemplo,
+        ),
+        'CODIGO_VENCIDO',
+      );
+    });
+
+    test('solo se reenvía el código de un registro pendiente', () async {
+      await debeFallarCon(
+        repo.reenviarCodigo('nadie@ejemplo.com'),
+        'CODIGO_VENCIDO',
+      );
+
+      await repo.registrar('Marta', 'marta@ejemplo.com', 'contrasena123');
+      final otro = await repo.reenviarCodigo('marta@ejemplo.com');
+      expect(otro.correo, 'marta@ejemplo.com');
+    });
+
     test('sin iniciar sesión no se puede pedir nada', () async {
       await debeFallarCon(repo.listarReportes(), 'NO_AUTENTICADO');
     });

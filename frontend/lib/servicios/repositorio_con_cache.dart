@@ -6,6 +6,7 @@ import '../modelos/categoria.dart';
 import '../modelos/estado.dart';
 import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
+import '../modelos/registro_pendiente.dart';
 import '../modelos/reporte.dart';
 import '../modelos/usuario.dart';
 import 'almacen_local.dart';
@@ -106,8 +107,19 @@ class RepositorioConCache implements RepositorioWaypoint {
       _accion(() => _interior.iniciarSesion(correo, contrasena));
 
   @override
-  Future<Acceso> registrar(String nombre, String correo, String contrasena) =>
-      _accion(() => _interior.registrar(nombre, correo, contrasena));
+  Future<RegistroPendiente> registrar(
+    String nombre,
+    String correo,
+    String contrasena,
+  ) => _accion(() => _interior.registrar(nombre, correo, contrasena));
+
+  @override
+  Future<Acceso> verificarCorreo(String correo, String codigo) =>
+      _accion(() => _interior.verificarCorreo(correo, codigo));
+
+  @override
+  Future<RegistroPendiente> reenviarCodigo(String correo) =>
+      _accion(() => _interior.reenviarCodigo(correo));
 
   @override
   Future<Usuario> obtenerUsuario() => _consultar(

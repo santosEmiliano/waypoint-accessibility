@@ -9,6 +9,7 @@ import '../modelos/categoria.dart';
 import '../modelos/estado.dart';
 import '../modelos/evidencia.dart';
 import '../modelos/movimiento.dart';
+import '../modelos/registro_pendiente.dart';
 import '../modelos/reporte.dart';
 import '../modelos/usuario.dart';
 import 'config_api.dart';
@@ -115,11 +116,13 @@ class RepositorioApi implements RepositorioWaypoint {
                 ? 'Ocurrió un error en el servidor'
                 : 'El servidor no aceptó la petición',
           );
-    if (error.esSesionVencida) {
+    final espera = int.tryParse(respuesta.headers['retry-after'] ?? '');
+    final conEspera = espera == null ? error : error.conEspera(espera);
+    if (conEspera.esSesionVencida) {
       token = null;
       alVencerSesion?.call();
     }
-    throw error;
+    throw conEspera;
   }
 
   ErrorApi _respuestaRara() => const ErrorApi(
@@ -164,8 +167,16 @@ class RepositorioApi implements RepositorioWaypoint {
     return _acceso(json);
   }
 
+  RegistroPendiente _pendiente(dynamic json) {
+    try {
+      return RegistroPendiente.desdeJson(json as Map<String, dynamic>);
+    } on TypeError {
+      throw _respuestaRara();
+    }
+  }
+
   @override
-  Future<Acceso> registrar(
+  Future<RegistroPendiente> registrar(
     String nombre,
     String correo,
     String contrasena,
@@ -179,7 +190,28 @@ class RepositorioApi implements RepositorioWaypoint {
         'contrasena_usuario': contrasena,
       },
     );
+    return _pendiente(json);
+  }
+
+  @override
+  Future<Acceso> verificarCorreo(String correo, String codigo) async {
+    // El código va como texto, porque puede empezar con ceros.
+    final json = await _pedir(
+      'POST',
+      '/auth/verificar',
+      cuerpo: {'correo_usuario': correo, 'codigo': codigo},
+    );
     return _acceso(json);
+  }
+
+  @override
+  Future<RegistroPendiente> reenviarCodigo(String correo) async {
+    final json = await _pedir(
+      'POST',
+      '/auth/reenviar-codigo',
+      cuerpo: {'correo_usuario': correo},
+    );
+    return _pendiente(json);
   }
 
   @override
