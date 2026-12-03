@@ -3503,6 +3503,654 @@
           }
         }
       ]
+    },
+    {
+      "name": "Pruebas",
+      "item": [
+        {
+          "name": "Permisos",
+          "item": [
+            {
+              "name": "LoginUsuario - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol usuario\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"usuario\");",
+                      "});",
+                      "// Variable local: solo dura la corrida y no se exporta",
+                      "pm.variables.set(\"token_usuario\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_usuario}}\",\n  \"contrasena_usuario\": \"{{contrasena_usuario}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "LoginOtroUsuario - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol usuario\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"usuario\");",
+                      "});",
+                      "pm.variables.set(\"token_otro_usuario\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_otro_usuario}}\",\n  \"contrasena_usuario\": \"{{contrasena_otro_usuario}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "LoginOperador - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const cuerpo = pm.response.json();",
+                      "pm.test(\"Entra con rol operador\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(cuerpo.usuario.nombre_rol).to.eql(\"operador\");",
+                      "});",
+                      "pm.variables.set(\"token_operador\", cuerpo.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo_usuario\": \"{{correo_operador}}\",\n  \"contrasena_usuario\": \"{{contrasena_operador}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCrea - 201",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const { reporte } = pm.response.json();",
+                      "pm.test(\"Se crea en Reportado y sin operador\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(reporte.estado.orden_estado).to.eql(1);",
+                      "  pm.expect(reporte.operador).to.be.null;",
+                      "});",
+                      "pm.variables.set(\"id_reporte\", reporte.id_reporte);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Prueba de permisos y estados\",\n  \"descripcion_reporte\": \"Reporte creado por la carpeta Pruebas de la colección.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OtroUsuarioVe - 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "// 404 y no 403, para no revelar que el reporte existe",
+                      "pm.test(\"Otro usuario no ve el reporte\", () => {",
+                      "  pm.response.to.have.status(404);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"NO_ENCONTRADO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_otro_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioAsigna - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede tomar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "asignar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioCambiaEstado - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede cambiar el estado\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "UsuarioRegistraAccion - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El usuario no puede registrar acciones\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_usuario}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion_historial\": \"Intento de un usuario\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/acciones",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "acciones"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorEdita - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador no puede editar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo_reporte\": \"Prueba de permisos y estados\",\n  \"descripcion_reporte\": \"Intento de edición del operador.\",\n  \"id_categoria\": 1,\n  \"ubicacion_reporte\": \"Edificio 1, entrada norte\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorCancela - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador no puede cancelar un reporte\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"razon_cancelacion_reporte\": \"Intento del operador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/cancelar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "cancelar"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorNoAsignado - 403",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Sin tomar el reporte, el operador no cambia el estado\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.codigo).to.eql(\"SIN_PERMISO\");",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id_estado\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/estado",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "estado"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "OperadorAsigna - 200",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"El operador toma el reporte\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().reporte.operador).to.not.be.null;",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_operador}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/reportes/{{id_reporte}}/asignar",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "{{id_reporte}}",
+                    "asignar"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Transiciones",
+          "item": []
+        },
+        {
+          "name": "Evidencia",
+          "item": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "correo_usuario",
+      "value": ""
+    },
+    {
+      "key": "contrasena_usuario",
+      "value": ""
+    },
+    {
+      "key": "correo_otro_usuario",
+      "value": ""
+    },
+    {
+      "key": "contrasena_otro_usuario",
+      "value": ""
+    },
+    {
+      "key": "correo_operador",
+      "value": ""
+    },
+    {
+      "key": "contrasena_operador",
+      "value": ""
     }
   ]
 }
