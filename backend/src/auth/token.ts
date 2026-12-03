@@ -10,7 +10,8 @@ const POR_DEFECTO = "8h";
 // y con él cualquiera podría firmar tokens válidos
 const MINIMO_PRODUCCION = 32;
 
-function leerSecreto(): string {
+// También firma los codigos de verificacion del correo
+export function leerSecreto(): string {
   const secreto = process.env.JWT_SECRET;
   if (!secreto || secreto.length < 16) {
     throw new Error("JWT_SECRET falta o es demasiado corto (mínimo 16 caracteres)");
