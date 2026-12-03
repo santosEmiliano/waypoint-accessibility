@@ -64,6 +64,7 @@ class _EstadoAcceso extends State<PantallaAcceso> {
 
   @override
   Widget build(BuildContext context) {
+    final sinMovimiento = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: SingleChildScrollView(
         // Al arrastrar la pantalla el teclado se cierra.
@@ -72,8 +73,12 @@ class _EstadoAcceso extends State<PantallaAcceso> {
           children: [
             CabeceraMarca(registro: _registro),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 700),
-              reverseDuration: const Duration(milliseconds: 300),
+              duration: sinMovimiento
+                  ? Duration.zero
+                  : const Duration(milliseconds: 700),
+              reverseDuration: sinMovimiento
+                  ? Duration.zero
+                  : const Duration(milliseconds: 300),
               // El formulario nuevo espera un poco a que el otro se vaya.
               switchInCurve: const Interval(0.3, 1, curve: Curves.easeOutCubic),
               switchOutCurve: const Interval(0, 0.7),

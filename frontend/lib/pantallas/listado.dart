@@ -278,6 +278,10 @@ class _EstadoPantallaListado extends State<PantallaListado> {
     // null si se cerró la hoja sin aplicar.
     final eleccion = await showModalBottomSheet<_Filtros>(
       context: context,
+      // Sin la hoja subiendo desde abajo si se pidió menos movimiento.
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       // Sobre el dock, para que no se pueda cambiar de sección con la hoja abierta.
       useRootNavigator: true,
       showDragHandle: true,
