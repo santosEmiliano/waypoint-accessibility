@@ -10,29 +10,33 @@ Cómo se usan los endpoints desde que se abre la app hasta que un reporte queda 
 flowchart TD
     inicio(["Abre la app"])
 
-    subgraph acceso ["1. Acceso"]
+    subgraph acceso ["#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;1. Acceso"]
         salud["GET /health"]
         registro["POST /auth/registro (manda un código al correo)"]
-        verificar["POST /auth/verificar (crea la cuenta)"]
         reenviar["POST /auth/reenviar-codigo"]
+        verificar["POST /auth/verificar (crea la cuenta)"]
         login["POST /auth/login"]
         sesion["GET /auth/usuario (devuelve el rol)"]
         perfil["PUT /auth/usuario (nombre o contraseña)"]
         salir["POST /auth/logout"]
     end
 
-    catalogos["GET /categorias y GET /estados"]
-    listar["GET /reportes (usuario: los suyos, operador: todos)"]
-    rol{"Rol del token"}
-
-    subgraph usuario ["2. Usuario reporta"]
-        crear["POST /reportes"]
-        fotoReporte["POST /reportes/:id/evidencias (tipo reporte)"]
-        editar["PUT /reportes/:id (solo en Reportado)"]
-        cancelar["PATCH /reportes/:id/cancelar (solo en Reportado)"]
+    subgraph principal ["2. Pantalla principal"]
+        catalogos["GET /categorias y GET /estados"]
+        resumen["GET /reportes/resumen (cuántos hay en cada estado)"]
+        listar["GET /reportes (usuario: los suyos, operador: todos)"]
     end
 
-    subgraph operador ["3. Operador atiende"]
+    rol{"Rol del token"}
+
+    subgraph usuario ["#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;3. Usuario reporta"]
+        crear["POST /reportes"]
+        fotoReporte["POST /reportes/:id/evidencias (tipo reporte)"]
+        editar["PUT /reportes/:id"]
+        cancelar["PATCH /reportes/:id/cancelar"]
+    end
+
+    subgraph operador ["#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;4. Operador atiende"]
         detalle["GET /reportes/:id"]
         asignar["PATCH /reportes/:id/asignar"]
         yaAsignado{"¿Ya lo tomó otro operador?"}
@@ -42,40 +46,43 @@ flowchart TD
         acciones["POST /reportes/:id/acciones"]
         fotoAtencion["POST /reportes/:id/evidencias (tipo atencion)"]
         tieneFoto{"¿Tiene foto de atención?"}
+        rechazo["422: falta la foto de atención"]
         resuelto["PATCH /reportes/:id/estado (Resuelto)"]
-        rechazo["Error: falta la foto"]
     end
 
-    subgraph seguimiento ["4. Seguimiento (creador u operador)"]
+    subgraph seguimiento ["#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;5. Seguimiento (creador u operador)"]
         historial["GET /reportes/:id/historial"]
         verFotos["GET /reportes/:id/evidencias"]
         imagen["GET /uploads/archivo (pública)"]
     end
 
-    bd[("BD (funciones de Julián)")]
-
-    inicio --> salud --> registro --> verificar --> sesion
-    registro -.-> reenviar -.-> verificar
-    salud --> login --> sesion
+    inicio --> salud
+    salud --> registro
+    registro -.-> reenviar
+    reenviar -.-> verificar
+    registro --> verificar
+    salud --> login
+    verificar --> sesion
+    login --> sesion
     sesion -.-> perfil
     sesion -.-> salir
-    sesion --> catalogos --> rol
+    sesion --> catalogos --> resumen --> listar --> rol
+
     rol -->|"usuario"| crear
-    rol -->|"operador"| listar
-    crear --> fotoReporte --> listar
-    listar -.->|"creador"| editar
-    listar -.->|"creador"| cancelar
-    listar -->|"operador"| detalle --> asignar --> yaAsignado
+    crear --> fotoReporte
+    fotoReporte -.->|"solo en Reportado"| editar
+    fotoReporte -.->|"solo en Reportado"| cancelar
+
+    rol -->|"operador"| detalle
+    detalle --> asignar --> yaAsignado
     yaAsignado -->|"Sí"| conflicto
     yaAsignado -->|"No"| analisis
     analisis --> atencion --> acciones --> fotoAtencion --> tieneFoto
-    tieneFoto -->|"Sí"| resuelto
     tieneFoto -->|"No"| rechazo
-    rechazo -.-> fotoAtencion
-    listar --> historial
+    tieneFoto -->|"Sí"| resuelto
+
     resuelto --> historial
     historial --> verFotos --> imagen
-    analisis & atencion & resuelto -.->|"escribe historial"| bd
 
     classDef neutro fill:#F3F4F6,stroke:#6B7280,color:#111827
     classDef usuarioNodo fill:#DBEAFE,stroke:#2563EB,color:#0F172A
@@ -85,7 +92,7 @@ flowchart TD
     classDef error fill:#FEE2E2,stroke:#DC2626,color:#450A0A
     classDef exito fill:#BBF7D0,stroke:#15803D,color:#052E16
 
-    class inicio,salud,registro,verificar,reenviar,login,sesion,perfil,salir,catalogos,listar,bd neutro
+    class inicio,salud,registro,verificar,reenviar,login,sesion,perfil,salir,catalogos,resumen,listar neutro
     class crear,fotoReporte,editar,cancelar usuarioNodo
     class detalle,asignar,analisis,atencion,acciones,fotoAtencion operadorNodo
     class historial,verFotos,imagen seguimientoNodo
@@ -94,6 +101,7 @@ flowchart TD
     class resuelto exito
 
     style acceso fill:none,stroke:#6B7280,color:#6B7280
+    style principal fill:none,stroke:#6B7280,color:#6B7280
     style usuario fill:none,stroke:#2563EB,color:#2563EB
     style operador fill:none,stroke:#EA580C,color:#EA580C
     style seguimiento fill:none,stroke:#16A34A,color:#16A34A
@@ -190,6 +198,8 @@ Los errores de validación agregan `campos`, con el problema de cada campo del f
 ```
 
 La app decide que mostrar: puede pintar cada mensaje de `campos` debajo de su campo o mostrar solo el `mensaje` general.
+
+Si la petición no se puede leer (el cuerpo no es un JSON válido, pasa de 20 KB o la URL está mal escrita, como `/reportes/%`), también responde `400 VALIDACION`, con `campos` vacío y el motivo en `mensaje`.
 
 ### Reglas de seguridad
 
@@ -602,7 +612,7 @@ Sin cuerpo. Filtros opcionales en la URL, que se pueden combinar:
 |---|---|
 | `id_estado` | Estado del reporte |
 | `id_categoria` | Categoría |
-| `q` | Texto que aparezca en el título, la descripción o la ubicación |
+| `q` | Texto que aparezca en el título, la descripción o la ubicación, hasta 100 caracteres |
 | `cancelados` | Con `true` devuelve solo los reportes cancelados (por ejemplo, para una pestaña de "Cancelados"). Sin este filtro no se incluyen |
 
 La lista se puede pedir por páginas, para que la app no traiga todos los reportes de un golpe:
@@ -638,7 +648,7 @@ Para los conteos de la pantalla principal sin traer todos los reportes. Sin cuer
 | Parámetro | Filtra por |
 |---|---|
 | `id_categoria` | Categoría |
-| `q` | Texto que aparezca en el título, la descripción o la ubicación |
+| `q` | Texto que aparezca en el título, la descripción o la ubicación, hasta 100 caracteres |
 
 Respuesta `200`: un arreglo con los 4 estados en su orden, aunque alguno esté en 0:
 
