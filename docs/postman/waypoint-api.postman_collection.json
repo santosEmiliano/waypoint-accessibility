@@ -3050,6 +3050,123 @@
               }
             ]
           }
+        },
+        {
+          "name": "Limites",
+          "item": [
+            {
+              "name": "TopeFotos - 422",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923",
+                    "evidencias"
+                  ]
+                },
+                "description": "Con el token de un usuario en la carpeta \"Limites\". La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de un reporte nuevo del usuario, que siga en Reportado y no tenga fotos (se crea con \"CrearReporte - 201\").\n\nSe manda 6 veces: las primeras 5 responden 201 y la sexta ya no entra. Cada reporte acepta 5 fotos de cada tipo, las del usuario y las de la atención cuentan aparte.\n\n**Respuesta esperada: 422 con LIMITE_FOTOS en la sexta. La foto no se guarda.**"
+              },
+              "response": []
+            },
+            {
+              "name": "SubidasPorHora - 429",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/923/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "923",
+                    "evidencias"
+                  ]
+                },
+                "description": "Mandar después de \"TopeFotos - 422\", con el mismo reporte. La foto se elige igual que en \"SubirFotoReporte - 201\".\n\nCada usuario puede subir MAX_SUBIDAS_HORA fotos por hora (30 en el ejemplo). Para no subir 30, antes de probar se pone MAX_SUBIDAS_HORA=7 en el .env del backend y se reinicia el servidor. Los intentos que fallan también cuentan, así que la séptima todavía responde 422 y la octava ya no pasa. Al terminar, se quita MAX_SUBIDAS_HORA del .env y se reinicia.\n\n**Respuesta esperada: 429 con DEMASIADAS_SUBIDAS en la octava. En Headers, Retry-After dice cuántos segundos faltan para poder volver a subir.**"
+              },
+              "response": []
+            },
+            {
+              "name": "SinEspacio - 507",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "imagen",
+                      "type": "file",
+                      "src": [
+                        "foto-prueba.jpg"
+                      ]
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "http://localhost:3000/reportes/3025/evidencias",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "reportes",
+                    "3025",
+                    "evidencias"
+                  ]
+                },
+                "description": "La foto se elige igual que en \"SubirFotoReporte - 201\". En la URL va el id de otro reporte nuevo del usuario, en Reportado y sin fotos (el tope de fotos se revisa antes que el disco).\n\nEl servidor no guarda fotos si el disco se quedaría con menos de MIN_DISCO_LIBRE_MB libres (1024 en el ejemplo). Para probarlo sin llenar el disco, se pone MIN_DISCO_LIBRE_MB=200000 (200 GB) en el .env del backend y se reinicia el servidor. Al terminar, se quita del .env y se reinicia.\n\n**Respuesta esperada: 507 con SIN_ESPACIO. La foto no se guarda y en la consola del servidor aparece \"Subida rechazada\". En Headers también se ve X-Content-Type-Options: nosniff.**"
+              },
+              "response": []
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          }
         }
       ]
     }

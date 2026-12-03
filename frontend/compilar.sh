@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compila Waypoint apuntando a una API.
 #
-#   ./compilar.sh web   https://waypoint.ejemplo.com
-#   ./compilar.sh macos https://waypoint.ejemplo.com
+#   ./compilar.sh web   https://api.waypoint.lifestyle
+#   ./compilar.sh macos https://api.waypoint.lifestyle
 #
 # La dirección de la API se fija al compilar (--dart-define=API_URL), así que
 # hay que compilar otra vez si cambia la dirección. Para el iPhone no hay build que subir:,
@@ -12,7 +12,7 @@ set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
   echo "Uso: ./compilar.sh <web|macos> <URL de la API>"
-  echo "Ejemplo: ./compilar.sh web https://waypoint.ejemplo.com"
+  echo "Ejemplo: ./compilar.sh web https://api.waypoint.lifestyle"
   exit 1
 fi
 

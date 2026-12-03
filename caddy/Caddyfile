@@ -1,0 +1,45 @@
+# Caddy recibe todo lo que llega al servidor por los puertos 80 y 443 y lo pasa al servicio que toca.
+# Saca y renueva solo el certificado HTTPS de cada dominio (Let's Encrypt), y lo que llega por
+# http:// lo manda a https://.
+# Lo levanta docker-compose.prod.yml. Después de cambiar este archivo: scripts/desplegar.sh
+
+# API. El dominio sale del .env (API_DOMINIO) para poder probar con localhost
+{$API_DOMINIO:api.waypoint.lifestyle} {
+	# Comprime el JSON. Las fotos ya vienen comprimidas y Caddy no las vuelve a comprimir
+	encode zstd gzip
+
+	# Rechaza aquí lo que pase del tamaño, antes de que llegue al backend.
+	# Va un poco arriba de MAX_UPLOAD_MB (5 MB) por lo que agrega el formulario multipart
+	request_body {
+		max_size 6MB
+	}
+
+	# Responde el mismo error que el backend, para que la app reciba siempre el mismo JSON
+	handle_errors 413 {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"error":{"codigo":"ARCHIVO_DEMASIADO_GRANDE","mensaje":"La imagen pasa de 5 MB"}}` 413
+	}
+
+	header {
+		# El navegador recuerda por un año que este dominio solo va por HTTPS
+		Strict-Transport-Security "max-age=31536000"
+		# No dice qué servidor responde (igual que X-Powered-By en el backend).
+		# Via lo agrega Caddy al pasar la respuesta del backend
+		-Server
+		-Via
+	}
+
+	reverse_proxy backend:3000
+}
+
+# Web (Santos)
+# Cuando esté el build de la web, quitar los # de este bloque, agregar en docker-compose.prod.yml
+# el volumen con los archivos de la web y poner CORS_ORIGIN=https://waypoint.lifestyle en el .env.
+#
+# waypoint.lifestyle {
+# 	encode zstd gzip
+# 	root * /srv/web
+# 	# Las rutas de la web que no son archivos regresan el index.html
+# 	try_files {path} /index.html
+# 	file_server
+# }

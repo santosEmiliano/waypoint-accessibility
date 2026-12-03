@@ -40,8 +40,8 @@ Notas:
 `compilar.sh` compila la web o macOS apuntando a una API:
 
 ```
-./compilar.sh web https://waypoint.ejemplo.com
-./compilar.sh macos https://waypoint.ejemplo.com
+./compilar.sh web https://api.waypoint.lifestyle
+./compilar.sh macos https://api.waypoint.lifestyle
 ```
 
 La dirección queda fija en el build. Cómo publicar la web en el servidor está en [`docs/despliegue-web.md`](../docs/despliegue-web.md). En macOS, la app tiene activo el permiso de red saliente (`com.apple.security.network.client`).

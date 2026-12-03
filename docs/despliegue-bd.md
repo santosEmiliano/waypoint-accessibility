@@ -128,18 +128,15 @@ npm run db:deploy; npm run db:seed; npm run db:status
 
 Al terminar, cierra esa terminal para que las variables no se queden.
 
-Cada vez que se mergee una migración nueva a `main`, se repite `npm run db:deploy` por el túnel.
+Con el backend desplegado (#47), las migraciones nuevas se aplican solas con `scripts/desplegar.sh` y ya no hace falta correrlas por el túnel. Ver `docs/despliegue-backend.md`.
 
 ## 6. Conectar el backend (#47)
 
-El backend corre en el mismo servidor y lee el mismo `.env`:
-
-| Si el backend corre... | `DATABASE_URL` | `REDIS_URL` |
-|---|---|---|
-| Directo en el servidor (Node instalado) | `mysql://waypoint_user:...@127.0.0.1:3306/waypoint` | `redis://default:...@127.0.0.1:6379` |
-| En un contenedor del mismo `docker compose` | `mysql://waypoint_user:...@mysql:3306/waypoint` | `redis://default:...@redis:6379` |
+El backend corre en un contenedor del mismo `docker compose`. `docker-compose.prod.yml` le arma sus propias `DATABASE_URL` y `REDIS_URL` con los nombres de los servicios (`mysql` y `redis`), así que las del `.env` se quedan con `127.0.0.1` para el túnel SSH.
 
 `mysql` es el nombre del servicio en la red interna de Docker. `backend/src/db/prisma.ts` lo trata igual que `127.0.0.1` porque la contraseña no sale del servidor. Contra cualquier otro host exige TLS.
+
+Los pasos completos están en `docs/despliegue-backend.md`.
 
 ## 7. Comprobar y respaldar
 

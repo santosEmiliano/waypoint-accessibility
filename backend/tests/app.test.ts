@@ -19,6 +19,12 @@ describe('GET /health', () => {
 
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
+
+  it('manda X-Content-Type-Options: nosniff', async () => {
+    const res = await request(app).get('/health');
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
 });
 
 describe('Errores', () => {
@@ -27,6 +33,8 @@ describe('Errores', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.codigo).toBe('RUTA_NO_ENCONTRADA');
+    // También en los errores
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
 
   it('responde 400 VALIDACION si el JSON está mal formado', async () => {
