@@ -16,7 +16,44 @@ const carpeta = vi.hoisted(() => {
   const ruta = mkdtempSync(join(tmpdir(), "waypoint-uploads-"));
   process.env.UPLOADS_DIR = ruta;
   process.env.MAX_UPLOAD_MB = "1";
+  // Un límite chico para no subir 30 fotos en cada prueba
+  process.env.MAX_SUBIDAS_HORA = "3";
   return ruta;
+});
+
+// Redis falso para el límite de subidas: contadores que vencen, con un reloj que se puede adelantar
+const redis = vi.hoisted(() => {
+  let ahora = 0;
+  const datos = new Map<string, { valor: number; vence: number }>();
+  const vigente = (clave: string) => {
+    const dato = datos.get(clave);
+    if (dato && dato.vence <= ahora) datos.delete(clave);
+    return datos.get(clave);
+  };
+  return {
+    avanzarSegundos: (segundos: number) => (ahora += segundos * 1000),
+    limpiar: () => {
+      datos.clear();
+      ahora = 0;
+    },
+    cliente: {
+      async set(clave: string, valor: string, opciones: { expiration: { value: number }; condition?: string }) {
+        if (opciones.condition === "NX" && vigente(clave)) return null;
+        datos.set(clave, { valor: Number(valor), vence: ahora + opciones.expiration.value * 1000 });
+        return "OK";
+      },
+      async incr(clave: string) {
+        const dato = vigente(clave) ?? { valor: 0, vence: Infinity };
+        dato.valor += 1;
+        datos.set(clave, dato);
+        return dato.valor;
+      },
+      async ttl(clave: string) {
+        const dato = vigente(clave);
+        return dato ? Math.ceil((dato.vence - ahora) / 1000) : -2;
+      },
+    },
+  };
 });
 
 const bd = vi.hoisted(() => ({
@@ -41,7 +78,7 @@ vi.mock("../src/db/usuarios", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/db/usuarios")>()),
   buscarUsuarioPorId: bd.buscarUsuarioPorId,
 }));
-vi.mock("../src/redis", () => ({ obtenerRedis: async () => ({}) }));
+vi.mock("../src/redis", () => ({ obtenerRedis: async () => redis.cliente }));
 vi.mock("../src/auth/sesiones", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/auth/sesiones")>()),
   crearAlmacenRedis: () => almacen,
@@ -124,6 +161,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   almacen = crearAlmacenMemoria();
+  redis.limpiar();
   for (const funcion of Object.values(bd)) funcion.mockReset();
   for (const archivo of archivos()) rmSync(path.join(carpeta, archivo));
   bd.buscarUsuarioPorId.mockImplementation(async (id: number) => (id === operador.idUsuario ? operador : ana));
@@ -312,6 +350,53 @@ describe("POST /reportes/:id/evidencias", () => {
     const res = await request(app).post("/reportes/7/evidencias").attach("imagen", jpeg, "foto.jpg");
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("Límite de subidas por usuario (MAX_SUBIDAS_HORA = 3 en estas pruebas)", () => {
+  const subirComo = (token: Record<string, string>, archivo = jpeg) =>
+    request(app).post("/reportes/7/evidencias").set(token).attach("imagen", archivo, "foto.jpg");
+
+  it("deja 3 subidas y la cuarta responde 429 DEMASIADAS_SUBIDAS con Retry-After", async () => {
+    bd.obtenerReporte.mockResolvedValue(rampa);
+    for (let i = 0; i < 3; i++) expect((await subirComo(tokenAna)).status).toBe(201);
+    bd.obtenerReporte.mockClear();
+
+    const res = await subirComo(tokenAna);
+
+    expect(res.status).toBe(429);
+    expect(res.body.error).toEqual({
+      codigo: "DEMASIADAS_SUBIDAS",
+      mensaje: "Subiste demasiadas fotos. Espera un rato e intenta de nuevo",
+    });
+    expect(res.headers["retry-after"]).toBe("3600");
+    // Se rechaza antes de buscar el reporte y de escribir la foto
+    expect(bd.obtenerReporte).not.toHaveBeenCalled();
+    expect(archivos()).toHaveLength(3);
+  });
+
+  it("los intentos que fallan también cuentan", async () => {
+    for (let i = 0; i < 3; i++) expect((await subirComo(tokenAna, png)).status).toBe(415);
+
+    expect((await subirComo(tokenAna)).status).toBe(429);
+  });
+
+  it("el límite es de cada usuario: el operador sigue subiendo aunque Ana ya llegó", async () => {
+    for (let i = 0; i < 3; i++) await subirComo(tokenAna, png);
+    bd.obtenerReporte.mockResolvedValue(enEstado(2));
+
+    expect((await subirComo(tokenOperador)).status).toBe(201);
+  });
+
+  it("pasada la hora se puede volver a subir", async () => {
+    for (let i = 0; i < 3; i++) await subirComo(tokenAna, png);
+    redis.avanzarSegundos(30 * 60);
+    expect((await subirComo(tokenAna)).headers["retry-after"]).toBe("1800");
+
+    redis.avanzarSegundos(30 * 60);
+    bd.obtenerReporte.mockResolvedValue(rampa);
+
+    expect((await subirComo(tokenAna)).status).toBe(201);
   });
 });
 
