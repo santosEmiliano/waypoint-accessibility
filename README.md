@@ -198,3 +198,4 @@ Se agrega en `docs/` conforme avanza el proyecto:
 - [Funciones de acceso a datos](docs/db-functions.md) y [restricciones de la BD](docs/restricciones-bd.md) (Julián).
 - [Autenticación y roles](docs/autenticacion.md), [validación y sanitización](docs/validacion-sanitizacion.md) y [pruebas de los middlewares](docs/pruebas-middlewares.md) (Julián).
 - [Despliegue de la BD](docs/despliegue-bd.md) y [acceso al servidor](docs/acceso-servidor.md) (Julián).
+- [Despliegue del backend](docs/despliegue-backend.md) (Harim).

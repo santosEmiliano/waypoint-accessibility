@@ -1,0 +1,18 @@
+# Lo que no entra a la imagen del backend
+
+# Se instalan y generan dentro de la imagen
+node_modules
+src/generated
+
+# Fotos de desarrollo: en el servidor van en un volumen
+uploads
+
+# No se necesitan para correr el servidor
+tests
+vitest.config.ts
+coverage
+*.log
+
+# Secretos: las variables las pasa el compose
+.env
+.env.*

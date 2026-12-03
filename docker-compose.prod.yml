@@ -1,6 +1,5 @@
-# Ajustes para el servidor (droplet de 1 GB). Se usa encima de docker-compose.yml:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Pasos completos en docs/despliegue-bd.md.
+# Ajustes para el servidor (droplet de 1 GB). Se usa encima de docker-compose.yml, con scripts/desplegar.sh.
+# Pasos completos en docs/despliegue-bd.md (MySQL y Redis) y docs/despliegue-backend.md (backend y Caddy).
 #
 # Los puertos siguen solo en 127.0.0.1 (lo define docker-compose.yml): MySQL y Redis no quedan
 # abiertos a internet. El backend los usa desde el mismo servidor y el equipo entra con un túnel SSH.
@@ -20,3 +19,73 @@ services:
 
   redis:
     restart: always
+
+  backend:
+    build: ./backend
+    restart: always
+    # Pone un proceso pequeño antes de node que le pasa la señal de apagado.
+    # Sin esto node la ignora y Docker lo mata a los 10 s sin dejarlo cerrar
+    init: true
+    # Arranca hasta que MySQL y Redis respondan, para no fallar al conectarse
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Solo las variables que usa el backend: no recibe la contraseña de root de MySQL.
+    # Las URL se arman aquí con los nombres de los servicios (mysql, redis), así el .env
+    # del servidor sigue con 127.0.0.1 para entrar por el túnel SSH
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@mysql:3306/${DB_NAME}
+      REDIS_URL: redis://default:${REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en el .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      # La semilla corre dentro de este contenedor (scripts/reiniciar-bd.sh)
+      SEED_OPERADOR_CORREO: ${SEED_OPERADOR_CORREO:-}
+      SEED_OPERADOR_CONTRASENA: ${SEED_OPERADOR_CONTRASENA:-}
+      UPLOADS_DIR: /app/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+      MAX_SUBIDAS_HORA: ${MAX_SUBIDAS_HORA:-30}
+      MIN_DISCO_LIBRE_MB: ${MIN_DISCO_LIBRE_MB:-1024}
+    # Sin ports: no se abre al exterior, solo Caddy le llega por la red interna de Docker
+    volumes:
+      # Las fotos viven fuera del contenedor para no perderse al reconstruirlo
+      - uploads_datos:/app/uploads
+    # Los logs de Docker crecen sin límite y pueden llenar el disco: máximo 3 archivos de 10 MB
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: always
+    depends_on:
+      - backend
+    # Los únicos puertos abiertos a internet, los mismos que deja pasar el firewall de DigitalOcean
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMINIO: ${API_DOMINIO:-api.waypoint.lifestyle}
+    volumes:
+      # La carpeta y no el archivo: git pull reemplaza el Caddyfile por uno nuevo, y un archivo
+      # montado solo seguiría apuntando al viejo
+      - ./caddy:/etc/caddy:ro
+      # Los certificados. Si se pierden, Caddy los vuelve a pedir, y Let's Encrypt limita cuántos da por semana
+      - caddy_datos:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  uploads_datos:
+  caddy_datos:
+  caddy_config:
