@@ -32,14 +32,26 @@
 	reverse_proxy backend:3000
 }
 
-# Web (Santos)
-# Cuando esté el build de la web, quitar los # de este bloque, agregar en docker-compose.prod.yml
-# el volumen con los archivos de la web y poner CORS_ORIGIN=https://waypoint.lifestyle en el .env.
-#
-# waypoint.lifestyle {
-# 	encode zstd gzip
-# 	root * /srv/web
-# 	# Las rutas de la web que no son archivos regresan el index.html
-# 	try_files {path} /index.html
-# 	file_server
-# }
+# Web. Son los archivos que genera `flutter build web` (ver docs/despliegue-web.md), que se suben
+# al servidor a /srv/waypoint-web y Caddy los sirve desde /srv/web (ver docker-compose.prod.yml).
+# La web se compila con API_URL=https://api.waypoint.lifestyle y el backend la deja pasar con
+# CORS_ORIGIN=https://waypoint.lifestyle en el .env del servidor.
+waypoint.lifestyle {
+	encode zstd gzip
+	root * /srv/web
+	# Las rutas de la web que no son archivos regresan el index.html
+	try_files {path} /index.html
+	file_server
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		# No dice qué servidor responde, igual que en la API
+		-Server
+		-Via
+	}
+}
+
+# www es un alias del dominio de arriba: lo manda ahí para que no se vea una web duplicada
+www.waypoint.lifestyle {
+	redir https://waypoint.lifestyle{uri} permanent
+}

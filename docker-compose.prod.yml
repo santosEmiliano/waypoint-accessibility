@@ -79,6 +79,9 @@ services:
       # Los certificados. Si se pierden, Caddy los vuelve a pedir, y Let's Encrypt limita cuántos da por semana
       - caddy_datos:/data
       - caddy_config:/config
+      # Los archivos de la web: se compilan en una computadora y se suben a esta carpeta del
+      # servidor (docs/despliegue-web.md). Fuera del repo, para que git pull no los toque
+      - ${WEB_DIR:-/srv/waypoint-web}:/srv/web:ro
     logging:
       driver: json-file
       options:
