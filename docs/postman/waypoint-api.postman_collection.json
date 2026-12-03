@@ -166,13 +166,289 @@
           "name": "Registro",
           "item": [
             {
-              "name": "CrearCuenta - 201",
+              "name": "Verificar",
+              "item": [
+                {
+                  "name": "VerificarCodigo - 201",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\",\n  \"codigo\": \"980868\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/verificar",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "verificar"
+                      ]
+                    },
+                    "description": "Crea la cuenta con el código que llegó al correo. Primero se manda `CrearCuenta - 202` y, en `codigo`, va el código de 6 dígitos que salió en la consola del backend (en local, sin `RESEND_API_KEY`). El código va entre comillas, como texto. El correo es el mismo del registro.\n\nUn código solo sirve una vez y vence a los 10 minutos.\n\n**Respuesta esperada: 201 con token y usuario, igual que el login. La cuenta nace como `usuario`**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "CodigoIncorrecto - 422",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\",\n  \"codigo\": \"123456\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/verificar",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "verificar"
+                      ]
+                    },
+                    "description": "Con un registro pendiente (después de `CrearCuenta - 202`), se manda un código que no es el que salió en la consola. Cada código permite 5 intentos: con el 5.º incorrecto se borra el registro pendiente y responde `CODIGO_VENCIDO`.\n\n**Respuesta esperada: 422 con CODIGO_INCORRECTO e `intentos_restantes` (4 en el primer intento)**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "CodigoVencido - 422",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"sin.registro@ejemplo.com\",\n  \"codigo\": \"123456\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/verificar",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "verificar"
+                      ]
+                    },
+                    "description": "Con un correo que no tiene registro pendiente: nunca se registró, el código ya venció o ya se usó. También sale si se vuelve a mandar `VerificarCodigo - 201` con un código que ya creó la cuenta. La app regresa a la pantalla del registro.\n\n**Respuesta esperada: 422 con CODIGO_VENCIDO**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "CodigoInvalido - 400",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\",\n  \"codigo\": 12345\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/verificar",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "verificar"
+                      ]
+                    },
+                    "description": "El código no son 6 dígitos de texto. Aquí va como número y con 5 dígitos; tampoco se acepta con letras. Como número no se acepta nunca, porque un código como `042817` perdería el cero. No llega a revisar el registro pendiente, así que no gasta un intento.\n\n**Respuesta esperada: 400 con VALIDACION y `campos.codigo`: \"Deben ser 6 dígitos\"**"
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
+              "name": "ReenviarCodigo",
+              "item": [
+                {
+                  "name": "ReenviarCodigo - 202",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/reenviar-codigo",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "reenviar-codigo"
+                      ]
+                    },
+                    "description": "Con un registro pendiente y después de que pase un minuto desde el último código. Manda un código nuevo (en local sale en la consola del backend) con otros 10 minutos, y el anterior deja de servir: si se usa, responde `CODIGO_INCORRECTO`.\n\n**Respuesta esperada: 202 con `mensaje`, `correo_usuario`, `vence_en_segundos: 600` y `reenviar_en_segundos: 60`, igual que el registro**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "ReenviarSinRegistro - 422",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"sin.registro@ejemplo.com\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/reenviar-codigo",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "reenviar-codigo"
+                      ]
+                    },
+                    "description": "Con un correo que no tiene registro pendiente (nunca se registró o ya venció). No se manda ningún correo ni se gasta un envío de la hora.\n\n**Respuesta esperada: 422 con CODIGO_VENCIDO**"
+                  },
+                  "response": []
+                },
+                {
+                  "name": "ReenviarAntesDeTiempo - 429",
+                  "request": {
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "http://localhost:3000/auth/reenviar-codigo",
+                      "protocol": "http",
+                      "host": [
+                        "localhost"
+                      ],
+                      "port": "3000",
+                      "path": [
+                        "auth",
+                        "reenviar-codigo"
+                      ]
+                    },
+                    "description": "Se manda justo después de `CrearCuenta - 202` o de `ReenviarCodigo - 202`, antes de que pase un minuto. También sale si ya van 5 códigos en la hora a ese correo.\n\nEn **Headers** de la respuesta viene `Retry-After` con los segundos que faltan.\n\n**Respuesta esperada: 429 con DEMASIADOS_CODIGOS y el encabezado Retry-After**"
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
+              "name": "CrearCuenta - 202",
               "request": {
                 "method": "POST",
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n  \"nombre_usuario\": \"  Prueba Registro  \",\r\n  \"correo_usuario\": \" Prueba.Registro@Ejemplo.com \",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\",\r\n  \"rol\": \"operador\"\r\n}",
+                  "raw": "{\r\n  \"nombre_usuario\": \"   Prueba Codigo  \",\r\n  \"correo_usuario\": \" Prueba.Codigo@Ejemplo.com \",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\",\r\n  \"rol\": \"operador\"\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -191,7 +467,7 @@
                     "registro"
                   ]
                 },
-                "description": "**Respuesta esperada: 201 con token y usuario**"
+                "description": "Empieza el registro: la cuenta todavía no se crea. En el cuerpo va un correo que no tenga cuenta. Los espacios y las mayúsculas del correo se limpian, y el `rol` se ignora: la cuenta siempre nace como `usuario`.\n\nSe manda un código de 6 dígitos al correo. En local, sin `RESEND_API_KEY` en el `.env`, el código sale en la consola del backend. Se usa en `Verificar / VerificarCodigo - 201`.\n\n**Respuesta esperada: 202 con `mensaje`, `correo_usuario`, `vence_en_segundos: 600` y `reenviar_en_segundos: 60`, sin token**"
               },
               "response": []
             },
@@ -202,7 +478,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n  \"nombre_usuario\": \"  Prueba Registro  \",\r\n  \"correo_usuario\": \" Prueba.Registro@Ejemplo.com \",\r\n  \"contrasena_usuario\": \"contrasena-segura-1\",\r\n  \"rol\": \"operador\"\r\n}",
+                  "raw": "{\n  \"nombre_usuario\": \"  Prueba Codigo  \",\n  \"correo_usuario\": \" Prueba.Codigo@Ejemplo.com \",\n  \"contrasena_usuario\": \"contrasena-segura-1\",\n  \"rol\": \"operador\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -221,7 +497,7 @@
                     "registro"
                   ]
                 },
-                "description": "Para hacer este, lo que se debe de hacer es registrar un correo y luego nuevamente mandar la petición para que marque que el correo ya fue creado.\n\n**Respuesta esperada: 409 con CORREO_REGISTRADO**"
+                "description": "Para hacer este, el correo ya tiene que tener cuenta: primero se registra con `CrearCuenta - 202`, se verifica con `Verificar / VerificarCodigo - 201` y luego se manda esta petición con el mismo correo. Si solo se registra sin verificar, la cuenta todavía no existe y responde `429` (se pidió otro código antes de tiempo). No se manda ningún correo.\n\n**Respuesta esperada: 409 con CORREO_REGISTRADO**"
               },
               "response": []
             },
@@ -252,6 +528,44 @@
                   ]
                 },
                 "description": "**Respuesta esperada: 400 con VALIDACION**"
+              },
+              "response": []
+            },
+            {
+              "name": "CodigoAntesDeTiempo - 429",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre_usuario\": \"Prueba Codigo\",\n  \"correo_usuario\": \"prueba.codigo@ejemplo.com\",\n  \"contrasena_usuario\": \"contrasena-segura-1\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/auth/registro",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "auth",
+                    "registro"
+                  ]
+                },
+                "description": "Se manda justo después de `CrearCuenta - 202`, con el mismo correo y antes de que pase un minuto. A un mismo correo se le manda como máximo un código cada 60 s (y 5 por hora), para que nadie use el registro para llenar de correos la bandeja de otra persona.\n\nEn **Headers** de la respuesta viene `Retry-After` con los segundos que faltan.\n\n**Respuesta esperada: 429 con DEMASIADOS_CODIGOS y el encabezado Retry-After**"
               },
               "response": []
             }
@@ -738,7 +1052,17 @@
               },
               "response": []
             }
-          ]
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "Listar",
@@ -1834,7 +2158,17 @@
               },
               "response": []
             }
-          ]
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "auth": {

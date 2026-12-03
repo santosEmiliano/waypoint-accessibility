@@ -43,6 +43,9 @@ services:
       REDIS_URL: redis://default:${REDIS_PASSWORD}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en el .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      # Para mandar el código de verificación al registrarse. Sin la llave, el registro responde 503
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-Waypoint <no-responder@waypoint.lifestyle>}
       # La semilla corre dentro de este contenedor (scripts/reiniciar-bd.sh)
       SEED_OPERADOR_CORREO: ${SEED_OPERADOR_CORREO:-}
       SEED_OPERADOR_CONTRASENA: ${SEED_OPERADOR_CONTRASENA:-}

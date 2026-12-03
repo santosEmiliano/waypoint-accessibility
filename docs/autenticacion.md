@@ -19,7 +19,7 @@ Todo vive en `backend/src/auth/`, en TypeScript. El servidor se corre con `tsx` 
 
 | Función | Para qué |
 |---|---|
-| `emitirToken(almacen, idUsuario)` | Crea el token y su sesión. Se usa en `POST /auth/registro` y `POST /auth/login` |
+| `emitirToken(almacen, idUsuario)` | Crea el token y su sesión. Se usa en `POST /auth/verificar` (al crear la cuenta) y `POST /auth/login` |
 | `cerrarSesion(almacen, token)` | Borra la sesión. Se usa en `POST /auth/logout`. Si el token ya no era válido no hace nada, y el logout igual responde `204` |
 | `leerToken(token)` | Devuelve `{ idUsuario, idSesion }` o `null` si es inválido, alterado o vencido |
 
@@ -33,6 +33,21 @@ import { crearAlmacenRedis } from "../auth/sesiones";
 
 const almacen = crearAlmacenRedis(await obtenerRedis());
 ```
+
+## Verificación del correo (`auth/registro-pendiente.ts`, #140)
+
+La cuenta no se crea al registrarse, sino cuando la persona escribe el código que le llegó al correo. Mientras tanto, el registro vive en Redis y **la BD no cambia**: solo se crean usuarios ya verificados, así que el login sigue igual. El contrato de las rutas está en `docs/api.md` y la configuración del correo, en `docs/correo.md`.
+
+| Clave de Redis | Qué guarda | Vence en |
+|---|---|---|
+| `registro:<correo>` | Nombre, hash de la contraseña (bcrypt, como siempre), el código firmado y los intentos fallidos | 10 min |
+| `espera-codigo:<correo>` | Que se mandó un código hace poco | 60 s |
+| `envios-codigo:<correo>` | Cuántos códigos se mandaron a ese correo | 1 hora (máximo 5) |
+
+- **El código no se guarda tal cual.** Se firma con HMAC usando `JWT_SECRET` y el correo. Con un hash simple, alguien que viera Redis probaría el millón de códigos posibles en un segundo; sin el secreto no puede calcular ninguna firma. Con el correo dentro, la firma de un registro no sirve en otro.
+- **La verificación es un script atómico de Redis:** compara el código, cuenta el fallo o borra el registro en un solo paso. Así dos peticiones al mismo tiempo no pueden usar el mismo código, ni un intento fallido puede revivir un registro que acaba de vencer.
+- Con **5 códigos incorrectos** se borra el registro pendiente y hay que registrarse de nuevo.
+- `reiniciar-bd.sh` vacía Redis, así que también borra los registros pendientes.
 
 ## Proteger rutas (`auth/middleware.ts`)
 
@@ -51,9 +66,11 @@ app.get("/admin/reportes", autenticar, soloOperador, (req, res) => { /* ... */ }
 
 | Variable | Para qué |
 |---|---|
-| `JWT_SECRET` | Firma de los tokens. Cámbialo del valor de ejemplo. En el servidor (`NODE_ENV=production`) debe tener al menos 32 caracteres, así que el de ejemplo no sirve; se genera con `openssl rand -hex 24` |
+| `JWT_SECRET` | Firma de los tokens y de los códigos de verificación del correo. Cámbialo del valor de ejemplo. En el servidor (`NODE_ENV=production`) debe tener al menos 32 caracteres, así que el de ejemplo no sirve; se genera con `openssl rand -hex 24` |
 | `JWT_EXPIRES_IN` | Vigencia del token: `8h`, `30m`, `2d`... Un número sin unidad se toma como segundos (`28800` = 8 h) |
-| `REDIS_URL` | Conexión a Redis, donde viven las sesiones |
+| `REDIS_URL` | Conexión a Redis, donde viven las sesiones y los registros pendientes |
+| `RESEND_API_KEY` | Llave de Resend para mandar el código por correo. Sin ella, fuera de producción, el código sale en la consola del backend (ver `docs/correo.md`) |
+| `CORREO_REMITENTE` | Quién manda el correo. Por defecto, `Waypoint <no-responder@waypoint.lifestyle>` |
 
 Redis debe estar levantado (`docker compose up -d`) para cualquier ruta protegida. Si no responde, esas rutas contestan `500` en unos segundos (ver `docs/pruebas-middlewares.md`).
 

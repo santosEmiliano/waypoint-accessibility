@@ -49,6 +49,8 @@ Debe responder la IP del droplet. Si no, Caddy no puede sacar el certificado.
 | `JWT_SECRET` | **Al menos 32 caracteres.** Con menos, el backend arranca pero falla al iniciar sesión o registrarse |
 | `SEED_OPERADOR_CORREO` y `SEED_OPERADOR_CONTRASENA` | El operador real. Los usa `reiniciar-bd.sh` |
 | `CORS_ORIGIN` | `https://waypoint.lifestyle`, el origen de la web. La app del celular no lo necesita. Si queda vacío, el navegador bloquea las respuestas de la API |
+| `RESEND_API_KEY` | La llave de Resend para mandar el código de verificación del correo. **Obligatoria**: sin ella, el registro responde `503`. Cómo se crea y dónde nunca debe ir: `docs/correo.md` |
+| `CORREO_REMITENTE` | No hace falta: por defecto es `Waypoint <no-responder@waypoint.lifestyle>` |
 | `DATABASE_URL` y `REDIS_URL` | **No se cambian.** El compose arma las del backend con `mysql` y `redis`; las del `.env` se quedan con `127.0.0.1` para el túnel SSH |
 
 Para revisar el largo de `JWT_SECRET` sin que se vea en pantalla:
