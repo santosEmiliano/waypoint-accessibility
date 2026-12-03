@@ -200,6 +200,8 @@ La app decide que mostrar: puede pintar cada mensaje de `campos` debajo de su ca
 
 - **`campos` solo describe el formato** ("Formato inválido", "Es obligatorio"), nunca el contenido de la BD ("Este correo no existe").
 - **El login limita los intentos.** Después de 5 intentos fallidos con el mismo correo en 15 minutos, responde `429 DEMASIADOS_INTENTOS` hasta que pase la ventana, aunque la contraseña sea la correcta. El encabezado `Retry-After` dice cuántos segundos faltan. Un login correcto reinicia el contador.
+- **Las fotos tienen límites para que nadie llene el disco del servidor:** 5 de cada tipo por reporte, 30 subidas por hora por usuario (`MAX_SUBIDAS_HORA`) y un mínimo de espacio libre en el disco (`MIN_DISCO_LIBRE_MB`). Los detalles están en `POST /reportes/:id/evidencias`.
+- **Todas las respuestas llevan `X-Content-Type-Options: nosniff`**, para que el navegador use el `Content-Type` que manda el servidor y no adivine el tipo por el contenido. Así una foto de `/uploads` nunca se abre como página aunque traiga código adentro.
 
 ### Códigos HTTP
 
@@ -230,8 +232,11 @@ Errores, con su `codigo`:
 | `422` | `REPORTE_NO_EDITABLE` | El reporte ya no admite ese cambio: editarlo, cancelarlo o subir fotos fuera del estado permitido (ver cada endpoint) |
 | `422` | `TRANSICION_INVALIDA` | El cambio de estado se salta un paso, retrocede o el reporte ya está Resuelto |
 | `422` | `FALTA_EVIDENCIA_ATENCION` | Se pide Resuelto sin ninguna foto de tipo `atencion` |
+| `422` | `LIMITE_FOTOS` | El reporte ya tiene las 5 fotos de ese tipo |
 | `429` | `DEMASIADOS_INTENTOS` | Demasiados intentos de login fallidos seguidos |
+| `429` | `DEMASIADAS_SUBIDAS` | El usuario pasó de `MAX_SUBIDAS_HORA` subidas de fotos en una hora |
 | `500` | `ERROR_INTERNO` | Cualquier falla del servidor o de la BD |
+| `507` | `SIN_ESPACIO` | El disco del servidor se está quedando sin espacio y no acepta más fotos |
 
 La diferencia entre `409` y `422`: el `409` es un choque con otra persona o con datos que ya existen (otro operador llegó primero, el correo ya está registrado); el `422` es una petición bien formada que rompe una regla del sistema (saltarse un estado, resolver sin foto).
 
@@ -632,6 +637,14 @@ Sube una foto por petición, como `multipart/form-data` con el campo `imagen`. R
 - Tamaño máximo: `MAX_UPLOAD_MB` del `.env` (5 MB en el ejemplo).
 - El nombre lo genera el servidor; el nombre original se descarta.
 
+Límites, para que nadie llene el disco del servidor:
+
+| Límite | Cuánto | Si se pasa |
+|---|---|---|
+| Fotos por reporte | 5 de cada tipo: 5 del usuario y 5 de la atención, cada tipo aparte. Es el mismo máximo que tiene el formulario de la app | `422 LIMITE_FOTOS` |
+| Subidas por usuario | `MAX_SUBIDAS_HORA` del `.env` (30 en el ejemplo) por hora. Cuentan todos los intentos, también los que fallan. La hora empieza con la primera subida | `429 DEMASIADAS_SUBIDAS`, con `Retry-After` en segundos. Se revisa antes de recibir la foto |
+| Espacio libre en el disco | Al guardar la foto debe quedar al menos `MIN_DISCO_LIBRE_MB` libre (1024 en el ejemplo) | `507 SIN_ESPACIO`. Es un problema del servidor, no de la app: el detalle queda en los logs |
+
 Quién puede subir y de qué tipo queda la foto (la app no manda el tipo):
 
 | Quién | Cuándo | Tipo |
@@ -641,7 +654,7 @@ Quién puede subir y de qué tipo queda la foto (la app no manda el tipo):
 
 Respuesta `201`: `{ "evidencia": { ... } }` con la forma de arriba.
 
-Errores: `400 VALIDACION` (no viene el campo `imagen`, viene en otro campo, vienen dos fotos o el id no es válido), `403 SIN_PERMISO` (es un operador que no tiene asignado el reporte), `404 NO_ENCONTRADO` (el reporte no existe o, para un usuario, es de otra persona; igual que en el detalle, para no revelar que existe), `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo).
+Errores: `400 VALIDACION` (no viene el campo `imagen`, viene en otro campo, vienen dos fotos o el id no es válido), `403 SIN_PERMISO` (es un operador que no tiene asignado el reporte), `404 NO_ENCONTRADO` (el reporte no existe o, para un usuario, es de otra persona; igual que en el detalle, para no revelar que existe), `413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_INVALIDO`, `422 REPORTE_NO_EDITABLE` (el reporte ya no admite fotos de ese tipo), `422 LIMITE_FOTOS`, `429 DEMASIADAS_SUBIDAS` y `507 SIN_ESPACIO` (ver los límites de arriba).
 
 #### `GET /reportes/:id/evidencias`
 
@@ -662,7 +675,7 @@ Errores: `400 VALIDACION` (el id no es válido), `404 NO_ENCONTRADO` (el reporte
 
 #### `GET /uploads/<archivo>`
 
-Devuelve la imagen tal cual (no JSON), con el tipo `image/jpeg`.
+Devuelve la imagen tal cual (no JSON), con el tipo `image/jpeg` y `X-Content-Type-Options: nosniff`, para que el navegador siempre la trate como imagen.
 
 Es pública: no pide token, para que la app la muestre igual en web, iPhone y escritorio sin mandar el token en cada imagen. Nadie llega a una foto sin su enlace, porque el nombre es un UUID generado al azar que solo aparece en `ruta_evidencia`, y esa ruta solo la reciben quienes pueden ver el reporte.
 
