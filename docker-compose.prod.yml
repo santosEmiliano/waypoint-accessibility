@@ -1,6 +1,5 @@
-# Ajustes para el servidor (droplet de 1 GB). Se usa encima de docker-compose.yml:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Pasos completos en docs/despliegue-bd.md.
+# Ajustes para el servidor (droplet de 1 GB). Se usa encima de docker-compose.yml, con scripts/desplegar.sh.
+# Pasos completos en docs/despliegue-bd.md (MySQL y Redis) y docs/despliegue-backend.md (backend y Caddy).
 #
 # Los puertos siguen solo en 127.0.0.1 (lo define docker-compose.yml): MySQL y Redis no quedan
 # abiertos a internet. El backend los usa desde el mismo servidor y el equipo entra con un túnel SSH.
