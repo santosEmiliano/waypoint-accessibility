@@ -12,7 +12,7 @@ Secciones 8, 9 y 11 del PDF. Parte realizada por Harim Dueñas la cual trabajo e
 
 El PDF pide una arquitectura cliente-servidor con tres piezas: La app en Flutter, un backend con API REST y una base de datos relacional central. Waypoint tiene exactamente esas tres, más dos cosas que se fueron agregando cuando hicieron falta: Redis, para lo que tiene que vencer solo, y Resend, para mandar el código de verificación al correo.
 
-La app de Santos es un solo proyecto de Flutter que corre en iPhone, en macOS y en el navegador. El PDF pide Android, el profesor autorizó usar iPhone en su lugar (issue #3). Las tres versiones hablan con la misma API y ven los mismos datos, porque ninguna guarda nada que valga más que lo que tiene el servidor.
+La app de Santos es un solo proyecto de Flutter que corre en iPhone, en macOS y en el navegador. El PDF pide Android, y el profesor autorizó en clase usar iPhone en su lugar. Las tres versiones hablan con la misma API y ven los mismos datos, porque ninguna guarda nada que valga más que lo que tiene el servidor.
 
 Todo lo demás vive en un droplet de DigitalOcean con Ubuntu, en contenedores de Docker. Lo único que se ve desde internet son los puertos 80 y 443 de Caddy, que reparte por dominio: `waypoint.lifestyle` devuelve los archivos de la web y `api.waypoint.lifestyle` llega a la API. La API es la única que habla con MySQL, con Redis y con la carpeta de las fotos.
 
@@ -161,7 +161,7 @@ La API vive en `https://api.waypoint.lifestyle` y tiene 21 rutas más `GET /heal
 
 ### 3.1 Del borrador al contrato final
 
-La API se diseñó antes de programarla. Entre el 18 y el 19 de noviembre se subió primero un borrador con 20 rutas y un diagrama del flujo (#6, PR #84), y después el contrato v1 (#9, PR #87): 21 rutas, cada una con su petición, su respuesta y sus errores. Con ese contrato Santos pudo hacer las pantallas contra datos falsos mientras el backend no existía, y Julián supo qué funciones de la BD iba a necesitar cada ruta.
+La API se diseñó antes de programarla. Entre el 18 y el 19 de noviembre se subió primero un borrador con 20 rutas y un diagrama del flujo (#6, PR #84), y después el contrato v1 (#9, PR #87): 19 rutas, sin contar `GET /health` ni las imágenes de `/uploads`, cada una con su petición, su respuesta y sus errores. Después de la reunión del equipo quedaron 18, y con los cambios posteriores (la verificación del correo y el resumen) llegaron a las 21 de hoy. Con ese contrato Santos pudo hacer las pantallas contra datos falsos mientras el backend no existía, y Julián supo qué funciones de la BD iba a necesitar cada ruta.
 
 Entre el borrador y la reunión del equipo que cerró el contrato (#10, PR #90) cambiaron varias cosas:
 
@@ -438,7 +438,7 @@ Se arregló en la API y no en el contrato: se agregó `exposedHeaders: ['Retry-A
 |---|---|---|
 | Cerrar las demás sesiones al cambiar la contraseña | Si alguien cambia su contraseña porque cree que alguien más la conoce, las sesiones que ya estaban abiertas en otros dispositivos siguen sirviendo hasta que vencen (8 horas) | Julián ya hizo la función (`cerrarOtrasSesiones`), falta llamarla desde `PUT /auth/usuario` |
 | Revisar `JWT_SECRET` al arrancar | Si falta el secreto o es muy corto, la API arranca igual y falla hasta la primera petición que usa un token | Leerlo en `server.ts`, junto a la prueba de la BD, para que no arranque sin él |
-| Los datos de ubicación dentro de las fotos (EXIF) | Las fotos son públicas por su UUID. Si una trajera las coordenadas del GPS en sus datos internos, quien tenga el enlace las vería | Confirmar con Santos si la app las quita al convertir la foto a JPEG, si no, quitarlas en el servidor antes de guardar |
+| Los datos de ubicación dentro de las fotos (EXIF) | Las fotos son públicas por su UUID. Si una trajera las coordenadas del GPS en sus datos internos, quien tenga el enlace las vería | Comprobar si la conversión a JPEG que hace la app elimina esos datos y, si no, quitarlos en el servidor antes de guardar la foto |
 | Respaldos automáticos de la BD | Los respaldos de la BD y de las fotos se sacan a mano antes de un cambio riesgoso | Una tarea programada (`cron`) con `mysqldump` en el servidor |
 | Un límite de login por IP | Ver la sección 4.1 | Un módulo de límite para Caddy, o hacerlo en la API con un umbral alto |
 

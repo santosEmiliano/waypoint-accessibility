@@ -138,11 +138,11 @@ El PDF deja usar otra opción en web y escritorio. Como ahí no hay acelerómetr
 
 ### 3.5 Gestos
 
-Se puede jalar hacia abajo para recargar en Inicio, Reportes, la Bandeja y el detalle. Las fotos del detalle se deslizan con el dedo y tienen un contador («1 de 3»). En el visor se hace zoom con dos dedos o con doble toque, y en escritorio las flechas cambian de foto y Esc cierra el visor.
+Se puede jalar hacia abajo para recargar en Inicio, Reportes, la Bandeja y el detalle. Las fotos del detalle se deslizan con el dedo y tienen un contador ("1 de 3"). En el visor se hace zoom con dos dedos o con doble toque, y en escritorio las flechas cambian de foto y Esc cierra el visor.
 
 ### 3.6 Animaciones
 
-El logo "respira" en la entrada y mientras algo carga, es una animación en la que, el círculo amarillo del logo crece y se achica en un porcentaje cada poco tiempo. El cambio entre entrar, crear cuenta y escribir el código se desliza, y el punto amarillo suelta un anillo cada vez. En el listado la línea del recorrido se dibuja de arriba abajo y cada parada crece cuando aparece. Las pantallas entran deslizándose y las hojas suben desde abajo.
+El logo "respira" en la entrada y mientras algo carga, es una animación en la que el círculo amarillo del logo crece y se achica en un porcentaje cada poco tiempo. El cambio entre entrar, crear cuenta y escribir el código se desliza, y el punto amarillo suelta un anillo cada vez. En el listado la línea del recorrido se dibuja de arriba abajo y cada parada crece cuando aparece. Las pantallas entran deslizándose y las hojas suben desde abajo.
 
 Todas se detienen con la opción de "Reducir movimiento" en los celulares, aunque eso ocasionó un error que salió en la prueba 9.4. En iOS ese ajuste le llega a Flutter por `AccessibilityFeatures.reduceMotion` y no por `disableAnimations`, que es el de Android, y yo solo revisaba el segundo. Ahora `aplicacion.dart` revisa los dos, también si se cambian con la app abierta, y deja el resultado en un solo lugar que consultan todas las pantallas. Con el ajuste prendido el logo se queda quieto, las pantallas aparecen con un desvanecido y las hojas ya no suben animadas.
 
@@ -164,7 +164,7 @@ Descarté `sqflite` porque no funciona en web. Drift sí funciona, pero mete má
 
 ### 4.3 La caché envuelve al repositorio
 
-`RepositorioConCache` tiene la misma interfaz que `RepositorioApi` y lo envuelve. Cada consulta que sale bien se guarda con una clave que incluye la cuenta, por ejemplo `cache:<id de usuario>:reportes:<filtros>`. Si una consulta falla porque no hay conexión, responde con lo guardado y prende `sinConexion`. Lo que nunca se consultó con internet sigue fallando y la pantalla lo muestra con un botón «Reintentar».
+`RepositorioConCache` tiene la misma interfaz que `RepositorioApi` y lo envuelve. Cada consulta que sale bien se guarda con una clave que incluye la cuenta, por ejemplo `cache:<id de usuario>:reportes:<filtros>`. Si una consulta falla porque no hay conexión, responde con lo guardado y prende `sinConexion`. Lo que nunca se consultó con internet sigue fallando y la pantalla lo muestra con un botón "Reintentar".
 
 Como la caché tiene la misma interfaz, ninguna pantalla cambió para leer lo guardado. Primero pensé en guardar desde cada pantalla, pero iba a repetir el mismo código en todas. Tampoco hice una caché única para todo el teléfono, porque si otra persona entraba en el mismo teléfono iba a ver los reportes de la anterior.
 
@@ -194,7 +194,7 @@ La dirección de la API se pone al compilar con `--dart-define=API_URL=...` (`se
 
 El PDF no pide tiempo real, así que no usé WebSockets ni notificaciones push. Un dispositivo vuelve a pedir los datos cuando se abre una pantalla o se regresa a ella, cuando se jala hacia abajo, cuando se agita el teléfono o se toca Actualizar en web y escritorio, cuando regresa la conexión, y cuando la misma persona hace algo (crear, editar, cancelar, tomar o mover un reporte).
 
-Todo eso usa el mismo aviso, `cambiosReportes`, así que las pantallas abiertas se actualizan juntas. Por ejemplo, si Ana crea un reporte con foto en su iPhone. El operador lo ve en su Bandeja de la web al actualizar, lo toma y lo pasa a En análisis, y Ana ve el cambio en el recorrido de su reporte cuando agita el teléfono.
+Todo eso usa el mismo aviso, `cambiosReportes`, así que las pantallas abiertas se actualizan juntas. Por ejemplo, si Ana crea un reporte con foto en su iPhone, el operador lo ve en su Bandeja de la web al actualizar, lo toma y lo pasa a En análisis, y Ana ve el cambio en el recorrido de su reporte cuando agita el teléfono.
 
 ### 5.3 Choques entre dispositivos
 

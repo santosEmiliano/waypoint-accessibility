@@ -8,7 +8,7 @@ Secciones de Julián para el reporte técnico (issue #68). Santos las une con la
 
 ![Diagrama entidad-relación](../../database/modelo_er.png)
 
-El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y 11 llaves foráneas. Las cinco entidades que pide el proyecto son usuarios, reportes, categorías, estados y evidencias; `roles` e `historial` completan las reglas del sistema.
+El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y 11 llaves foráneas. Las cinco entidades que pide el proyecto son usuarios, reportes, categorías, evidencias e historial; `roles` y `estados` son catálogos que se agregaron para las reglas del sistema.
 
 | Tabla | Guarda | Relaciones |
 |---|---|---|
