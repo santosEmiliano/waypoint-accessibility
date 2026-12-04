@@ -1,0 +1,53 @@
+flowchart TB
+    app["App en iPhone, macOS y web (Flutter)<br/>RepositorioApi"]
+
+    subgraph api ["API REST: Express 5 en TypeScript"]
+        entrada["app.ts<br/>nosniff, CORS, JSON de 20 KB y /health"]
+        sanitizar["sanitizar<br/>limpia los textos del cuerpo"]
+        estaticos["/uploads<br/>las fotos como archivos"]
+        rutas["routes/<br/>auth, catalogos, reportes, evidencias"]
+        mwSesion["autenticar, requerirRol y soloOperador<br/>validar con los esquemas de cada ruta"]
+        mwFotos["limitarSubidas y recibirImagen (Multer)<br/>solo al subir una foto; las demás rutas pasan directo"]
+        controladores["controllers/<br/>auth, catalogos, reportes, evidencias"]
+        sesiones["auth/<br/>token, sesiones y contraseñas"]
+        registro["registro-pendiente y correo.ts<br/>verificación del correo"]
+        errores["errores.ts<br/>formato único de error"]
+        datos["db/ con Prisma<br/>usuarios, catálogos, reportes, evidencias e historial"]
+    end
+
+    redis[("Redis")]
+    resend["Resend"]
+    mysql[("MySQL")]
+    carpeta[("Carpeta de fotos")]
+
+    app -->|"HTTPS, JSON"| entrada
+    entrada --> sanitizar
+    entrada --> estaticos
+    sanitizar --> rutas
+    rutas --> mwSesion
+    mwSesion --> mwFotos
+    mwFotos --> controladores
+    controladores --> sesiones
+    controladores --> registro
+    controladores --> errores
+    controladores -->|"guarda las fotos"| carpeta
+    controladores --> datos
+    sesiones --> redis
+    registro --> redis
+    registro --> resend
+    datos --> mysql
+    estaticos --> carpeta
+
+    classDef cliente fill:#DBEAFE,stroke:#2563EB,color:#0F172A
+    classDef harim fill:#FFEDD5,stroke:#EA580C,color:#431407
+    classDef julian fill:#EDE9FE,stroke:#7C3AED,color:#2E1065
+    classDef almacen fill:#DCFCE7,stroke:#16A34A,color:#052E16
+    classDef externo fill:#F3F4F6,stroke:#6B7280,color:#111827
+
+    class app cliente
+    class entrada,estaticos,rutas,mwFotos,controladores,registro,errores harim
+    class sanitizar,mwSesion,sesiones,datos julian
+    class mysql,redis,carpeta almacen
+    class resend externo
+
+    style api fill:none,stroke:#EA580C,color:#EA580C
