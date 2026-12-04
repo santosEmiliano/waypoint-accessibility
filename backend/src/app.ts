@@ -26,6 +26,8 @@ app.use(
     origin: process.env.CORS_ORIGIN
       ? process.env.CORS_ORIGIN.split(',').map((origen) => origen.trim())
       : false,
+    // El navegador solo deja leer Retry-After si se expone; sin esto la web no sabe cuánto esperar tras un 429
+    exposedHeaders: ['Retry-After'],
   }),
 );
 app.use(express.json({ limit: '20kb' }));
