@@ -1,6 +1,6 @@
 # Reporte técnico: arquitectura, diagrama de componentes y API REST
 
-Secciones 8, 9 y 11 del PDF (issue #69). Es el trabajo de Harim Dueñas en el backend: el contrato de la API, el servidor en Express, las rutas con sus controladores y el despliegue en `api.waypoint.lifestyle`. La base de datos, el droplet (#44) y las sesiones con su token (#22) son de Julián, y la app y la web son de Santos; cuando una decisión de ellos aparece aquí, se dice de quién es.
+Secciones 8, 9 y 11 del PDF. Parte realizada por Harim Dueñas la cual trabajo en el backend: El contrato de la API, el servidor en Express, las rutas con sus controladores y el despliegue en `api.waypoint.lifestyle`. La base de datos, el droplet (#44) y las sesiones con su token (#22) son de Julián, y la app y la web son de Santos, cuando una decisión de ellos aparece aquí, se dice de quién es.
 
 ## 1. Arquitectura del sistema
 
@@ -8,11 +8,11 @@ Secciones 8, 9 y 11 del PDF (issue #69). Es el trabajo de Harim Dueñas en el ba
 
 ![Arquitectura de Waypoint](diagramas/arquitectura.png)
 
-*Figura 1. Arquitectura de Waypoint: los dispositivos, el servidor en DigitalOcean y los servicios externos. Fuente en `diagramas/arquitectura.mmd`.*
+*Figura 1. Arquitectura de Waypoint: los dispositivos, el servidor en DigitalOcean y los servicios externos.*
 
-El PDF pide una arquitectura cliente-servidor con tres piezas: la app en Flutter, un backend con API REST y una base de datos relacional central. Waypoint tiene exactamente esas tres, más dos cosas que se fueron agregando cuando hicieron falta: Redis, para lo que tiene que vencer solo, y Resend, para mandar el código de verificación al correo.
+El PDF pide una arquitectura cliente-servidor con tres piezas: La app en Flutter, un backend con API REST y una base de datos relacional central. Waypoint tiene exactamente esas tres, más dos cosas que se fueron agregando cuando hicieron falta: Redis, para lo que tiene que vencer solo, y Resend, para mandar el código de verificación al correo.
 
-La app de Santos es un solo proyecto de Flutter que corre en iPhone, en macOS y en el navegador. El PDF pide Android; el profesor autorizó usar iPhone en su lugar (issue #3). Las tres versiones hablan con la misma API y ven los mismos datos, porque ninguna guarda nada que valga más que lo que tiene el servidor.
+La app de Santos es un solo proyecto de Flutter que corre en iPhone, en macOS y en el navegador. El PDF pide Android, el profesor autorizó usar iPhone en su lugar (issue #3). Las tres versiones hablan con la misma API y ven los mismos datos, porque ninguna guarda nada que valga más que lo que tiene el servidor.
 
 Todo lo demás vive en un droplet de DigitalOcean con Ubuntu, en contenedores de Docker. Lo único que se ve desde internet son los puertos 80 y 443 de Caddy, que reparte por dominio: `waypoint.lifestyle` devuelve los archivos de la web y `api.waypoint.lifestyle` llega a la API. La API es la única que habla con MySQL, con Redis y con la carpeta de las fotos.
 
@@ -54,9 +54,9 @@ El caso del registro fue una decisión aparte. Cuando se agregó la verificació
 
 Para el HTTPS se pensó primero en lo de siempre: Nginx como proxy y Certbot para el certificado de Let's Encrypt, con su tarea de renovación. Se eligió Caddy, que saca y renueva el certificado solo, con un `Caddyfile` de unas cuantas líneas (`caddy/Caddyfile`). Además de pasar las peticiones a la API, Caddy:
 
-- manda a HTTPS lo que llega por HTTP y agrega `Strict-Transport-Security`, para que el navegador ya no intente entrar por HTTP;
-- corta antes de llegar a la API cualquier cuerpo de más de 6 MB, con el mismo JSON de error que daría el backend (`413 ARCHIVO_DEMASIADO_GRANDE`);
-- comprime las respuestas y quita los encabezados `Server` y `Via`, que dicen qué software corre en el servidor;
+- manda a HTTPS lo que llega por HTTP y agrega `Strict-Transport-Security`, para que el navegador ya no intente entrar por HTTP,
+- corta antes de llegar a la API cualquier cuerpo de más de 6 MB, con el mismo JSON de error que daría el backend (`413 ARCHIVO_DEMASIADO_GRANDE`),
+- comprime las respuestas y quita los encabezados `Server` y `Via`, que dicen qué software corre en el servidor,
 - sirve los archivos de la web de Santos en `waypoint.lifestyle`.
 
 La web y la API quedaron en dominios distintos y no en uno solo con rutas (`waypoint.lifestyle/api`). Así cada una se publica por separado: Santos sube una web nueva sin tocar la API, y la API se despliega sin tocar la web. El costo es que el navegador trata a la API como otro origen, y la API tiene que permitir el de la web con CORS (`CORS_ORIGIN=https://waypoint.lifestyle`). Sin esa variable la API no acepta a ningún navegador, que es lo más seguro si alguien olvida configurarla.
@@ -74,12 +74,12 @@ Lo que pasa cuando un operador pasa el reporte 7 a En análisis desde la app (`P
 1. La app manda la petición a `https://api.waypoint.lifestyle` con el token en `Authorization: Bearer`. El dominio apunta a la IP del droplet con un registro `A` en Hostinger.
 2. Caddy recibe la conexión cifrada, revisa que el cuerpo no pase de 6 MB y la pasa a la API por la red interna de Docker (`backend:3000`).
 3. Express agrega `X-Content-Type-Options: nosniff`, revisa el origen si viene de un navegador, lee el JSON (máximo 20 KB) y limpia los textos.
-4. La ruta corre su cadena: `autenticar` revisa el token y que su sesión siga en Redis; `soloOperador` revisa que el rol, leído de la BD y no del token, sea operador; `validar` revisa que `id_estado` sea un número.
+4. La ruta corre su cadena: `autenticar` revisa el token y que su sesión siga en Redis, `soloOperador` revisa que el rol, leído de la BD y no del token, sea operador, `validar` revisa que `id_estado` sea un número.
 5. El controlador revisa las reglas del sistema: que el reporte exista, que este operador lo tenga asignado y que el estado pedido sea el siguiente.
 6. La función de Julián cambia el estado con el estado actual como condición y escribe el movimiento en el historial, en una sola transacción.
 7. La API responde `200` con el reporte ya actualizado, y Caddy lo comprime y lo devuelve cifrado.
 
-Si algo falla en cualquier paso, la respuesta sale con el mismo formato de error y los pasos siguientes ya no corren. Los pasos 3 y 4 son los middlewares de Julián; el 5 es el controlador (sección 3).
+Si algo falla en cualquier paso, la respuesta sale con el mismo formato de error y los pasos siguientes ya no corren. Los pasos 3 y 4 son los middlewares de Julián, el 5 es el controlador (sección 3).
 
 ### 1.8 Cómo llega un cambio al servidor
 
@@ -97,7 +97,7 @@ Para dejar la BD vacía hay otro script, `reiniciar-bd.sh`, que pide escribir `B
 
 El droplet es de Julián (#44), y su firewall de DigitalOcean deja pasar solo el 22 (SSH), el 80 y el 443. Del lado de la API se cuidó lo siguiente:
 
-- **La API no publica puertos.** Solo Caddy le llega, por la red interna de Docker. MySQL y Redis se publican solo en `127.0.0.1`, porque Docker se salta las reglas de `ufw` en los puertos que publica; para entrar a ellos desde una computadora se abre un túnel SSH.
+- **La API no publica puertos.** Solo Caddy le llega, por la red interna de Docker. MySQL y Redis se publican solo en `127.0.0.1`, porque Docker se salta las reglas de `ufw` en los puertos que publica, para entrar a ellos desde una computadora se abre un túnel SSH.
 - **La API corre sin permisos de administrador** dentro de su contenedor (`USER node`).
 - **Los secretos no están en el repositorio.** La contraseña de la BD, la de Redis, el secreto de los tokens y la llave de Resend viven solo en el `.env` del servidor. En el #77 se revisaron los 298 commits de todas las ramas con gitleaks y no apareció ningún secreto real.
 - **Menos información para un atacante.** Express ya no manda `X-Powered-By` y Caddy quita `Server` y `Via`. Ningún error de la API muestra consultas, trazas ni rutas de archivos (sección 3.7).
@@ -108,7 +108,7 @@ El detalle de cada configuración está en `docs/despliegue-backend.md`, `docs/d
 
 ![Componentes del backend de Waypoint](diagramas/componentes.png)
 
-*Figura 2. Componentes del backend. En naranja lo que hizo Harim y en morado lo que hizo Julián; en verde dónde se guardan los datos. Fuente en `diagramas/componentes.mmd`.*
+*Figura 2. Componentes del backend. En naranja lo que hizo Harim y en morado lo que hizo Julián, en verde dónde se guardan los datos. Fuente en `diagramas/componentes.mmd`.*
 
 ### 2.1 Cómo se lee
 
@@ -123,7 +123,7 @@ Las fotos tienen un camino aparte. Para subirlas, la petición pasa por la ruta 
 | Entrada | `app.ts`, `server.ts` | Arma la cadena global: quita `X-Powered-By`, agrega `nosniff`, CORS, el JSON de 20 KB, `/health` y `/uploads`. `server.ts` prueba la BD antes de abrir el puerto | Harim |
 | Sanitización | `middlewares/sanitizacion.ts` | Quita del texto lo que nunca escribe una persona: caracteres de control e invisibles, etiquetas HTML y llaves como `__proto__`. Las contraseñas no se tocan | Julián |
 | Rutas | `routes/auth.ts`, `catalogos.ts`, `reportes.ts`, `evidencias.ts` | Una línea por ruta: método, dirección y la cadena de funciones que la atiende | Harim |
-| Autenticación y roles | `auth/middleware.ts` | `autenticar` revisa el token y su sesión en Redis y lee al usuario de la BD; `requerirRol` y `soloOperador` revisan el rol | Julián |
+| Autenticación y roles | `auth/middleware.ts` | `autenticar` revisa el token y su sesión en Redis y lee al usuario de la BD, `requerirRol` y `soloOperador` revisan el rol | Julián |
 | Validación | `middlewares/validacion.ts`, `esquemas.ts` | Revisa el cuerpo, los parámetros y la URL contra el esquema de cada ruta y responde `400 VALIDACION` con `campos` | Julián (Harim agregó los esquemas del correo) |
 | Límite de subidas | `middlewares/limite-subidas.ts` | Cuenta las fotos de cada usuario por hora en Redis | Harim |
 | Recepción de la foto | `middlewares/subida.ts` | Lee la foto con Multer, en memoria, con un solo archivo y 5 MB como máximo | Harim |
@@ -157,7 +157,7 @@ Quien quiera saber si una ruta pide ser operador lo lee ahí, sin abrir el contr
 
 ## 3. Descripción de la API REST
 
-La API vive en `https://api.waypoint.lifestyle` y tiene 21 rutas más `GET /health`. La petición, la respuesta y los errores de cada ruta, con ejemplos, están en `docs/api.md`; aquí van las decisiones.
+La API vive en `https://api.waypoint.lifestyle` y tiene 21 rutas más `GET /health`. La petición, la respuesta y los errores de cada ruta, con ejemplos, están en `docs/api.md`, aquí van las decisiones.
 
 ### 3.1 Del borrador al contrato final
 
@@ -188,7 +188,7 @@ Después, cada PR del backend actualizó el contrato con lo que cambió en el c�
 { "error": { "codigo": "REPORTE_YA_ASIGNADO", "mensaje": "Otro operador ya tomó este reporte" } }
 ```
 
-`codigo` es fijo y en mayúsculas, para que la app decida qué hacer; `mensaje` es texto para mostrarle a la persona. Los errores de validación agregan `campos`, con el problema de cada campo del formulario, y la app de Santos lo pinta debajo de su campo.
+`codigo` es fijo y en mayúsculas, para que la app decida qué hacer, `mensaje` es texto para mostrarle a la persona. Los errores de validación agregan `campos`, con el problema de cada campo del formulario, y la app de Santos lo pinta debajo de su campo.
 
 Los códigos HTTP se usan con el mismo criterio en todas las rutas:
 
@@ -204,23 +204,23 @@ Los códigos HTTP se usan con el mismo criterio en todas las rutas:
 | `404` | No existe, o es un reporte de otra persona |
 | `409` | Un choque con otra persona: otro operador tomó el reporte primero, alguien ya lo movió o el correo ya tiene cuenta |
 | `422` | La petición está bien formada pero rompe una regla del sistema: saltarse un estado, resolver sin foto, editar un reporte que ya se está atendiendo |
-| `429` | Demasiados intentos; trae `Retry-After` con los segundos que faltan |
+| `429` | Demasiados intentos, trae `Retry-After` con los segundos que faltan |
 | `500`, `503`, `507` | Una falla del servidor, del correo o falta de espacio en el disco |
 
-La línea entre `409` y `422` quedó así: `409` es cuando otra persona llegó primero y basta con volver a consultar; `422` es cuando la regla no lo va a permitir aunque se repita la petición. La app de Santos muestra el mensaje en los dos casos, y con un `409` además vuelve a cargar el reporte.
+La línea entre `409` y `422` quedó así: `409` es cuando otra persona llegó primero y basta con volver a consultar, `422` es cuando la regla no lo va a permitir aunque se repita la petición. La app de Santos muestra el mensaje en los dos casos, y con un `409` además vuelve a cargar el reporte.
 
 ### 3.3 Las operaciones de la sección 5.3 del PDF
 
 | Operación que pide el PDF | Ruta | Quién puede |
 |---|---|---|
-| Registrar información nueva | `POST /reportes` y luego `POST /reportes/:id/evidencias` para cada foto | El usuario crea; las fotos las sube el creador o el operador asignado |
-| Consultar registros existentes | `GET /reportes` (lista), `GET /reportes/:id` (detalle) y `GET /reportes/:id/evidencias` (fotos) | El usuario ve solo los suyos; el operador ve todos |
+| Registrar información nueva | `POST /reportes` y luego `POST /reportes/:id/evidencias` para cada foto | El usuario crea, las fotos las sube el creador o el operador asignado |
+| Consultar registros existentes | `GET /reportes` (lista), `GET /reportes/:id` (detalle) y `GET /reportes/:id/evidencias` (fotos) | El usuario ve solo los suyos, el operador ve todos |
 | Modificar información autorizada | `PUT /reportes/:id` | Solo el creador, y solo mientras el reporte está en Reportado |
-| | `PATCH /reportes/:id/asignar`, `PATCH /reportes/:id/estado` y `POST /reportes/:id/acciones` | Solo el operador; el estado y las acciones, solo el asignado |
+| | `PATCH /reportes/:id/asignar`, `PATCH /reportes/:id/estado` y `POST /reportes/:id/acciones` | Solo el operador, el estado y las acciones, solo el asignado |
 | | `PUT /auth/usuario` | Cada quien su nombre y su contraseña |
 | Eliminar o cancelar registros, cuando corresponda | `PATCH /reportes/:id/cancelar` | Solo el creador, y solo en Reportado. No se borra de la BD |
 | Buscar y filtrar información | `GET /reportes?q=&id_estado=&id_categoria=&cancelados=`, con páginas (`limite`, `desde`, `orden`) | Los dos roles, cada uno sobre lo que puede ver |
-| Consultar el estado de un registro | `GET /reportes/:id` trae `estado` con su nombre y su orden; `GET /reportes/resumen` cuenta cuántos hay en cada estado; `GET /estados` da los cuatro en orden | Los dos roles |
+| Consultar el estado de un registro | `GET /reportes/:id` trae `estado` con su nombre y su orden, `GET /reportes/resumen` cuenta cuántos hay en cada estado, `GET /estados` da los cuatro en orden | Los dos roles |
 | Visualizar el historial de modificaciones | `GET /reportes/:id/historial` | El creador del reporte y los operadores |
 
 Las demás secciones del PDF que toca la API:
@@ -228,12 +228,12 @@ Las demás secciones del PDF que toca la API:
 | Requisito del PDF | Cómo se cumple |
 |---|---|
 | 5.1, dos roles con permisos comprobados en el backend | `usuario` y `operador`. Cada ruta revisa el token y el rol en el backend (sección 3.5) |
-| 5.1, autenticación y contraseñas sin texto plano | Login con token y sesión en Redis; contraseñas con bcrypt (sección 3.4.1) |
+| 5.1, autenticación y contraseñas sin texto plano | Login con token y sesión en Redis, contraseñas bcrypt (sección 3.4.1) | 
 | 5.4, cuatro estados y transiciones validadas | Reportado, En análisis, En atención y Resuelto. Solo se avanza un paso, nunca se retrocede (sección 3.4.4) |
 | 5.4, cada cambio de estado en el historial | La misma transacción que cambia el estado escribe el renglón del historial |
 | Regla del sistema 8: no se finaliza sin foto de la atención | `PATCH /reportes/:id/estado` responde `422 FALTA_EVIDENCIA_ATENCION` si se pide Resuelto sin una foto de tipo `atencion` |
 | 4.3, la app no se conecta a la BD | Todo pasa por la API (sección 1.2) |
-| 4.4, las modificaciones son consistentes entre dispositivos | Asignar y cambiar de estado llevan una condición en la BD; si otro llegó primero, responde `409` en lugar de pisar el cambio (sección 3.4.4) |
+| 4.4, las modificaciones son consistentes entre dispositivos | Asignar y cambiar de estado llevan una condición en la BD, si otro llegó primero, responde `409` en lugar de pisar el cambio (sección 3.4.4) |
 
 ### 3.4 Los grupos de rutas
 
@@ -258,7 +258,7 @@ El token y su sesión en Redis son de Julián (#22): un JWT que vence a las 8 ho
 
 **La cuenta se crea hasta que se confirma el correo** (#140). El registro guarda en Redis el nombre, el hash de la contraseña y un código de 6 dígitos, manda el código por correo y responde `202`. La cuenta se crea en MySQL cuando llega el código correcto, y en ese momento la API ya responde con el token, para que la persona no tenga que volver a escribir su contraseña. Varias decisiones salieron de aquí:
 
-- El código no se guarda tal cual, sino firmado con HMAC usando el secreto del servidor y el correo. Con un hash normal, alguien que viera Redis podría probar el millón de códigos posibles en segundos; sin el secreto no puede.
+- El código no se guarda tal cual, sino firmado con HMAC usando el secreto del servidor y el correo. Con un hash normal, alguien que viera Redis podría probar el millón de códigos posibles en segundos, sin el secreto no puede.
 - Revisar el código, contar el fallo y consumir el registro pendiente se hace en un solo paso dentro de Redis, con un script. Sin eso, dos peticiones al mismo tiempo con el código correcto podían crear dos cuentas.
 - Hay límites para que nadie use el registro para llenar de correos la bandeja de otra persona: 5 intentos por código, un código cada 60 segundos y 5 por hora a un mismo correo. Pasados, responde `429 DEMASIADOS_CODIGOS` con `Retry-After`. Un código vence a los 10 minutos.
 - Si Resend no pudo mandar el correo, responde `503 CORREO_NO_ENVIADO` y se quita la espera de 60 segundos, porque la persona no recibió nada y tiene que poder intentar de nuevo enseguida. El envío sí cuenta en el límite de la hora.
@@ -287,7 +287,7 @@ Son de solo lectura: las categorías y los estados los crea la semilla de la BD 
 | `PUT /reportes/:id` | El creador, solo en Reportado | `200` con el reporte editado |
 | `PATCH /reportes/:id/cancelar` | El creador, solo en Reportado | `200` con el reporte cancelado |
 
-Un reporte tiene título (hasta 200 caracteres), descripción (hasta 2000), categoría, una ubicación escrita obligatoria y coordenadas opcionales. La ubicación escrita va siempre porque dentro de los edificios el GPS falla seguido y la persona puede negar el permiso (es una decisión del modelo de Julián). La columna de la descripción en la BD admite mucho más; el límite de 2000 caracteres lo pone la API para que nadie mande textos enormes.
+Un reporte tiene título (hasta 200 caracteres), descripción (hasta 2000), categoría, una ubicación escrita obligatoria y coordenadas opcionales. La ubicación escrita va siempre porque dentro de los edificios el GPS falla seguido y la persona puede negar el permiso (es una decisión del modelo de Julián). La columna de la descripción en la BD admite mucho más, el límite de 2000 caracteres lo pone la API para que nadie mande textos enormes.
 
 **Un solo listado para los dos roles.** Se pudo haber hecho `GET /reportes/mios` para el usuario y `GET /reportes` para el operador, pero la pantalla es la misma y los filtros también. Quedó una sola ruta y el controlador decide según el rol: al usuario le agrega su id como filtro y al operador no. El resumen sigue la misma regla.
 
@@ -373,7 +373,7 @@ Cada renglón dice quién hizo el movimiento, cuándo y de qué tipo fue: `creac
 | Cambiar el estado o anotar una acción | No (`403`) | Solo el asignado (`403` si es otro operador) |
 | Ver el historial y las fotos | De los suyos | De todos |
 
-Todas las cuentas que se crean con el registro nacen como `usuario`; el único operador lo crea la semilla, así que nadie puede volverse operador desde la app. El rol no se toma del token sino de la BD en cada petición: si se le cambiara el rol a alguien, el cambio vale desde su siguiente petición, sin esperar a que venza su token.
+Todas las cuentas que se crean con el registro nacen como `usuario`, el único operador lo crea la semilla, así que nadie puede volverse operador desde la app. El rol no se toma del token sino de la BD en cada petición: si se le cambiara el rol a alguien, el cambio vale desde su siguiente petición, sin esperar a que venza su token.
 
 ### 3.6 Validación
 
@@ -383,14 +383,14 @@ Del lado de la API se agregaron dos cosas. Los esquemas del correo: el código s
 
 ### 3.7 Lo que nunca se responde
 
-- **Ningún error muestra detalles internos.** Una falla no esperada responde `500 ERROR_INTERNO`, "Ocurrió un error en el servidor", y el error completo, con su traza, queda solo en la consola del servidor. Solo se confía en el código `4xx` de un error si trae la marca `expose` que ponen Express y su lector de JSON; un error con un `4xx` puesto por accidente sale como `500` y queda registrado.
+- **Ningún error muestra detalles internos.** Una falla no esperada responde `500 ERROR_INTERNO`, "Ocurrió un error en el servidor", y el error completo, con su traza, queda solo en la consola del servidor. Solo se confía en el código `4xx` de un error si trae la marca `expose` que ponen Express y su lector de JSON, un error con un `4xx` puesto por accidente sale como `500` y queda registrado.
 - **`campos` solo habla del formato** ("Formato inválido", "Es obligatorio"), nunca de lo que hay en la BD ("Este correo no existe").
 - **La API no dice en qué está hecha.** Se quitó `X-Powered-By: Express`, que le dice a un atacante qué buscar.
 - **Todas las respuestas llevan `X-Content-Type-Options: nosniff`.** Así el navegador usa el tipo que manda el servidor y no adivina por el contenido: una "foto" con código HTML adentro nunca se abre como página.
 
 ### 3.8 Cómo se probó
 
-**Pruebas automáticas.** El backend tiene 718 pruebas en 36 archivos, con Vitest y supertest, y todas pasan (`npm test` en `backend/`). Las de las rutas y los controladores son de Harim (`rutas-auth`, `rutas-reportes`, `rutas-evidencias`, `rutas-catalogos`, `app`, `errores`, `correo` y `registro-pendiente`); las de los middlewares y la capa de datos, de Julián. Cada PR del backend se mergeó con todas las pruebas pasando, y antes de aprobar un PR del otro se corrían las del otro con `main` junto.
+**Pruebas automáticas.** El backend tiene 718 pruebas en 36 archivos, con Vitest y supertest, y todas pasan (`npm test` en `backend/`). Las de las rutas y los controladores son de Harim (`rutas-auth`, `rutas-reportes`, `rutas-evidencias`, `rutas-catalogos`, `app`, `errores`, `correo` y `registro-pendiente`), las de los middlewares y la capa de datos, de Julián. Cada PR del backend se mergeó con todas las pruebas pasando, y antes de aprobar un PR del otro se corrían las del otro con `main` junto.
 
 **Postman.** La colección `docs/postman/waypoint-api.postman_collection.json` tiene 142 peticiones en siete carpetas: seis, una por grupo de rutas, con los casos buenos y los errores de cada ruta, y la de pruebas. La carpeta `Pruebas` (#52, PR #144) tiene 29 peticiones con revisiones automáticas (`pm.test`) para los permisos, las transiciones de estado y la regla de la foto, y se corre completa con el Runner de Postman (clic derecho en `Pruebas`, Run folder). Las cuentas que usa van en variables de la colección sin compartir, para que no se exporten con contraseñas.
 
@@ -418,7 +418,7 @@ Por eso el límite quedó por correo (sección 3.4.1), y eso tiene dos huecos qu
 - **No frena a quien prueba una contraseña común contra muchos correos.** Cada correo tiene su propio contador, así que alguien con una lista de correos puede probar la misma contraseña en todos sin llegar a 5 en ninguno.
 - **Cualquiera puede bloquear la entrada de otra persona por 15 minutos.** Basta con fallar 5 veces con su correo. No le da acceso a la cuenta, pero sí le impide entrar a su dueño mientras dura la ventana.
 
-Lo que faltaría es un segundo límite por IP, mucho más alto que el del correo (por ejemplo, cientos de intentos por hora), para que no toque a un salón completo pero sí frene a un solo equipo que prueba miles de combinaciones. Ese límite va mejor en el proxy que en la API, porque corta la petición antes de que llegue a Node. Cuando se planeó, el proxy iba a ser Nginx (#47); con Caddy no viene incluido en la versión estándar, y habría que compilarlo con un módulo aparte, así que se dejó para después.
+Lo que faltaría es un segundo límite por IP, mucho más alto que el del correo (por ejemplo, cientos de intentos por hora), para que no toque a un salón completo pero sí frene a un solo equipo que prueba miles de combinaciones. Ese límite va mejor en el proxy que en la API, porque corta la petición antes de que llegue a Node. Cuando se planeó, el proxy iba a ser Nginx (#47), con Caddy no viene incluido en la versión estándar, y habría que compilarlo con un módulo aparte, así que se dejó para después.
 
 ### 4.2 El correo no llega bien a Outlook ni a la UAA
 
@@ -436,9 +436,9 @@ Se arregla en la API, no en el contrato: hay que agregar `exposedHeaders: ['Retr
 
 | Pendiente | Qué pasa hoy | Qué falta |
 |---|---|---|
-| Cerrar las demás sesiones al cambiar la contraseña | Si alguien cambia su contraseña porque cree que alguien más la conoce, las sesiones que ya estaban abiertas en otros dispositivos siguen sirviendo hasta que vencen (8 horas) | Julián ya hizo la función (`cerrarOtrasSesiones`); falta llamarla desde `PUT /auth/usuario` |
+| Cerrar las demás sesiones al cambiar la contraseña | Si alguien cambia su contraseña porque cree que alguien más la conoce, las sesiones que ya estaban abiertas en otros dispositivos siguen sirviendo hasta que vencen (8 horas) | Julián ya hizo la función (`cerrarOtrasSesiones`), falta llamarla desde `PUT /auth/usuario` |
 | Revisar `JWT_SECRET` al arrancar | Si falta el secreto o es muy corto, la API arranca igual y falla hasta la primera petición que usa un token | Leerlo en `server.ts`, junto a la prueba de la BD, para que no arranque sin él |
-| Los datos de ubicación dentro de las fotos (EXIF) | Las fotos son públicas por su UUID. Si una trajera las coordenadas del GPS en sus datos internos, quien tenga el enlace las vería | Confirmar con Santos si la app las quita al convertir la foto a JPEG; si no, quitarlas en el servidor antes de guardar |
+| Los datos de ubicación dentro de las fotos (EXIF) | Las fotos son públicas por su UUID. Si una trajera las coordenadas del GPS en sus datos internos, quien tenga el enlace las vería | Confirmar con Santos si la app las quita al convertir la foto a JPEG, si no, quitarlas en el servidor antes de guardar |
 | Respaldos automáticos de la BD | Los respaldos de la BD y de las fotos se sacan a mano antes de un cambio riesgoso | Una tarea programada (`cron`) con `mysqldump` en el servidor |
 | Un límite de login por IP | Ver la sección 4.1 | Un módulo de límite para Caddy, o hacerlo en la API con un umbral alto |
 
