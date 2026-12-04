@@ -51,6 +51,18 @@ La cuenta no se crea al registrarse, sino cuando la persona escribe el código q
 - Con **5 códigos incorrectos** se borra el registro pendiente y hay que registrarse de nuevo.
 - `reiniciar-bd.sh` vacía Redis, así que también borra los registros pendientes.
 
+## Todo lo que guarda Redis
+
+Redis no guarda nada que no se pueda perder: si se borra, todos vuelven a iniciar sesión y los registros pendientes se tienen que repetir, pero ningún dato de la BD cambia. Todas las claves vencen solas.
+
+| Clave | Qué guarda | Vence en | Dónde |
+|---|---|---|---|
+| `sesion:<jti>` | La sesión de un token y el id de su usuario | Lo que dura el token (8 h) | `auth/sesiones.ts` |
+| `sesiones-usuario:<id>` | La lista de sesiones de un usuario | Con su sesión más nueva | `auth/sesiones.ts` |
+| `registro:<correo>`, `espera-codigo:<correo>`, `envios-codigo:<correo>` | El registro pendiente de verificar y los límites de envío del código | 10 min, 60 s y 1 hora | `auth/registro-pendiente.ts` |
+| `intentos-login:<correo>` | Los intentos de login con ese correo (máximo 5). Va por correo y no por IP, porque en la universidad todos salen por la misma IP | 15 min desde el primero | `controllers/auth.ts` |
+| `subidas:<id>` | Las subidas de fotos de un usuario (máximo 30) | 1 hora desde la primera | `middlewares/limite-subidas.ts` |
+
 ## Proteger rutas (`auth/middleware.ts`)
 
 ```ts

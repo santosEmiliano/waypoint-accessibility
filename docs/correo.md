@@ -105,3 +105,23 @@ El script detecta que cambió la configuración y recrea el backend.
 3. Debe decir **SPF: PASS**, **DKIM: PASS** y **DMARC: PASS**.
 
 Si el correo no llega, los motivos salen en la consola del backend (`docker compose -f docker-compose.yml -f docker-compose.prod.yml logs backend`) y en Resend, en **Logs**.
+
+## Cómo llega a cada servicio
+
+Prueba del 3 de diciembre de 2026, con el backend en el servidor. En Resend todos los correos salieron como **Delivered**: el servidor de cada destino los aceptó. Lo que cambia es dónde los deja después.
+
+| Destino | Dónde quedó el correo |
+|---|---|
+| Gmail | Bandeja de entrada |
+| `outlook.com` | Correo no deseado |
+| Correo institucional de la UAA (`edu.uaa.mx`, Microsoft 365) | No aparece: ni en la bandeja, ni en no deseado, ni en la cuarentena que puede ver el usuario |
+
+Lo más probable es que Microsoft desconfíe de un dominio recién creado y que la UAA, con reglas más estrictas que `outlook.com`, lo retenga en una cuarentena que solo ve su área de TI. No se pudo confirmar: el rastreo del mensaje en Microsoft 365 solo lo puede hacer un administrador de la UAA.
+
+Ese mismo día se encontró que el registro `_dmarc` de la tabla de arriba **no estaba publicado** en el DNS, y se agregó en Hostinger (TTL 3600). Las pruebas de Outlook y de la UAA fueron antes de agregarlo y no se repitieron después.
+
+Qué se puede hacer:
+
+- **UAA:** pedirle a TI que permita el dominio `waypoint.lifestyle`. Para que lo busquen, en Resend se abre el correo y se copia el identificador del mensaje.
+- **Outlook:** marcar el correo como "No es correo no deseado". Con el tiempo Microsoft aprende que el remitente es legítimo.
+- **Mientras tanto,** para probar o presentar se usa un correo de Gmail.

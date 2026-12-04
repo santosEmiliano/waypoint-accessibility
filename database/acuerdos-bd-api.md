@@ -6,7 +6,7 @@ Decisiones de la base de datos que afectan cómo Harim programa la API. Lo manti
 
 - Los roles se llaman **`operador`** y **`usuario`** (no `admin`). Viven en la tabla catálogo `roles`.
 - `usuarios.id_rol` es una llave foránea hacia `roles.id_rol`. La BD rechaza un usuario con un rol que no existe.
-- Las cuentas creadas con `POST /auth/registro` nacen como `usuario`. Los operadores vienen de la semilla.
+- Las cuentas nacen como `usuario`. Se crean en `POST /auth/verificar`, cuando la persona escribe el código que le llegó al correo; `POST /auth/registro` solo deja el registro pendiente en Redis, sin tocar la BD (`docs/autenticacion.md`). Los operadores vienen de la semilla.
 
 ## Contraseñas
 
@@ -53,7 +53,8 @@ Así la API no necesita una lista fija de transiciones permitidas, y la regla fu
 
 - `tipo_evidencia` es un `ENUM('reporte','atencion')`: la BD rechaza cualquier otro valor.
 - En la BD solo se guarda `ruta_evidencia`, la ruta pública del archivo (por ejemplo `/uploads/<uuid>.jpg`), no la imagen.
-- **El nombre del archivo lo genera el servidor (por ejemplo, un UUID).** Nunca usar el nombre que manda el cliente, para evitar *path traversal* (`../../archivo`).
+- **El nombre del archivo lo genera el servidor con un UUID** (`<uuid>.jpg`). Nunca se usa el nombre que manda el cliente, para evitar *path traversal* (`../../archivo`).
+- En el servidor los archivos viven en el volumen de Docker `uploads_datos` (`/app/uploads` dentro del contenedor del backend), no en la BD. Por eso un respaldo de la BD no incluye las fotos, y `scripts/reiniciar-bd.sh` borra las dos cosas.
 
 ## Acciones correctivas
 

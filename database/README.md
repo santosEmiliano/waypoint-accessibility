@@ -98,7 +98,7 @@ Crea las tablas vacías: sin los datos de la semilla y sin la tabla `_prisma_mig
 
 ## En el servidor
 
-La BD del droplet de DigitalOcean se levanta con `docker-compose.prod.yml` y se migra por un túnel SSH: ver `docs/despliegue-bd.md`. Para entrar al servidor: `docs/acceso-servidor.md`.
+La BD del droplet de DigitalOcean se levanta con `docker-compose.prod.yml`, junto al backend. Las migraciones nuevas las aplica el backend al arrancar (`scripts/desplegar.sh`) y la semilla la corre `scripts/reiniciar-bd.sh`; ya no hace falta el túnel SSH. Ver `docs/despliegue-bd.md` y `docs/despliegue-backend.md`. Para entrar al servidor: `docs/acceso-servidor.md`.
 
 ## Si cambia el esquema
 

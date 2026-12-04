@@ -9,6 +9,7 @@ Todo corre con `npm test` desde `backend/`. Las pruebas de integración necesita
 | Archivo | Qué prueba |
 |---|---|
 | `tests/auth.test.ts` | Token, sesiones, `autenticar` y `requerirRol` por separado |
+| `tests/sesiones-usuario.test.ts` | `cerrarOtrasSesiones`: cierra las demás sesiones del usuario y deja abierta la actual, sin tocar las de otros usuarios |
 | `tests/validacion.test.ts` | Las reglas y los esquemas de cada ruta |
 | `tests/sanitizacion.test.ts` | La limpieza de textos y el middleware `sanitizar` |
 | `tests/sanitizacion.integracion.test.ts` | Inyección SQL contra la BD real |
@@ -36,7 +37,7 @@ Las rutas van así: `express.json` → `sanitizar` → `autenticar` → `requeri
 
 Ya cubiertos en `tests/auth.test.ts`:
 - **Token que no sirve:** se rechazan el token ausente, mal formado, vencido, firmado con otro secreto, con algoritmo `none`, el de una sesión cerrada (logout) y el de un usuario que ya no existe.
-- **Sesiones:** dos sesiones del mismo usuario son independientes; cerrar una no cierra la otra.
+- **Sesiones:** dos sesiones del mismo usuario son independientes; cerrar una no cierra la otra. Con `cerrarOtrasSesiones` se cierran todas menos la actual (`tests/sesiones-usuario.test.ts`).
 - **Roles:** el rol se lee de la BD en cada petición. Si a alguien le bajan el rango, pierde el acceso sin esperar a que venza el token.
 
 ## Si la BD o Redis no responden

@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph clientes ["Dispositivos"]
+        app["App en iPhone y macOS (Flutter)"]
+        navegador["Navegador web"]
+    end
+
+    subgraph droplet ["Servidor en DigitalOcean (Docker Compose)"]
+        caddy["Caddy: HTTPS con Let's Encrypt, puertos 80 y 443"]
+        web["Archivos de la web (Flutter web)"]
+        backend["API REST: Node 22 y Express 5"]
+        mysql[("MySQL 8.4: datos")]
+        redis[("Redis 7.4: sesiones y límites")]
+        fotos[("Volumen de fotos")]
+    end
+
+    resend["Resend: envío de correos"]
+    buzon["Correo del usuario"]
+
+    app -->|"HTTPS, JSON"| caddy
+    navegador -->|"HTTPS"| caddy
+    caddy -->|"waypoint.lifestyle"| web
+    caddy -->|"api.waypoint.lifestyle"| backend
+    backend -->|"Prisma"| mysql
+    backend --> redis
+    backend --> fotos
+    backend -->|"HTTPS"| resend
+    resend --> buzon
+
+    classDef cliente fill:#DBEAFE,stroke:#2563EB,color:#0F172A
+    classDef servidor fill:#FFEDD5,stroke:#EA580C,color:#431407
+    classDef datos fill:#DCFCE7,stroke:#16A34A,color:#052E16
+    classDef externo fill:#F3F4F6,stroke:#6B7280,color:#111827
+
+    class app,navegador cliente
+    class caddy,web,backend servidor
+    class mysql,redis,fotos datos
+    class resend,buzon externo
+
+    style clientes fill:none,stroke:#2563EB,color:#2563EB
+    style droplet fill:none,stroke:#EA580C,color:#EA580C

@@ -8,7 +8,7 @@ Secciones de Julián para el reporte técnico (issue #68). Santos las une con la
 
 ![Diagrama entidad-relación](../../database/modelo_er.png)
 
-El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y 11 llaves foráneas. Las cinco entidades que pide el proyecto son usuarios, reportes, categorías, estados y evidencias; `roles` e `historial` completan las reglas del sistema.
+El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y 11 llaves foráneas. Las cinco entidades que pide el proyecto son usuarios, reportes, categorías, evidencias e historial; `roles` y `estados` son catálogos que se agregaron para las reglas del sistema.
 
 | Tabla | Guarda | Relaciones |
 |---|---|---|
@@ -32,7 +32,7 @@ El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y
 
 **El operador asignado es una columna del reporte.** `id_operador` es `NULL` mientras nadie toma el reporte. Esto permite asignar sin que dos operadores choquen: el `UPDATE` solo afecta la fila si `id_operador` sigue en `NULL` (sección 2.4).
 
-**Las evidencias guardan solo la ruta del archivo.** La imagen va en la carpeta `uploads/` del servidor y la BD guarda el nombre (`ruta_evidencia`, único). Meter las imágenes en la BD la haría crecer y volvería lenta cada consulta y cada respaldo. El nombre lo genera el servidor (un UUID), nunca el que manda la app, para evitar que alguien escriba fuera de la carpeta con un nombre como `../../archivo`. `tipo_evidencia` distingue la foto del reporte (`reporte`) de la foto de la atención (`atencion`), que es la que exige la regla para pasar a Resuelto.
+**Las evidencias guardan solo la ruta del archivo.** La imagen va en la carpeta `uploads/` del servidor (en producción, un volumen de Docker) y la BD guarda la ruta (`ruta_evidencia`, única, por ejemplo `/uploads/<uuid>.jpg`). Meter las imágenes en la BD la haría crecer y volvería lenta cada consulta y cada respaldo. El nombre lo genera el servidor (un UUID), nunca el que manda la app, para evitar que alguien escriba fuera de la carpeta con un nombre como `../../archivo`. `tipo_evidencia` distingue la foto del reporte (`reporte`) de la foto de la atención (`atencion`), que es la que exige la regla para pasar a Resuelto.
 
 **Un solo historial, de solo inserción.** Todos los movimientos de un reporte van en `historial`, con `tipo_historial` para distinguirlos. Las acciones correctivas también van aquí y no en una tabla propia: así la línea de tiempo completa de un reporte sale con una sola consulta. El historial no tiene columna de actualización porque nunca se modifica.
 
@@ -52,8 +52,8 @@ El modelo se hizo en MySQL Workbench (`database/waypoint.mwb`). Tiene 7 tablas y
 La BD rechaza datos inconsistentes aunque alguien se salte la API (por ejemplo, desde Workbench):
 
 - **11 llaves foráneas**, todas `ON DELETE RESTRICT`, cada una con su índice.
-- **Valores únicos:** el correo (sin distinguir mayúsculas: `ANA@x.com` y `ana@x.com` son el mismo), la ruta de cada evidencia, los nombres de los catálogos y la posición de cada estado.
-- **13 restricciones `CHECK`:** coordenadas dentro de rango y siempre las dos juntas, textos que no queden vacíos o con solo espacios, razón de cancelación solo si el reporte está cancelado, los estados correctos en cada tipo de movimiento del historial (una creación lleva solo el estado nuevo; un cambio de estado lleva los dos y distintos) y acciones correctivas siempre con descripción.
+- **Valores únicos:** el correo (sin distinguir mayúsculas pero sí acentos: `ANA@x.com` y `ana@x.com` son el mismo, `josé@x.com` y `jose@x.com` no), la ruta de cada evidencia, los nombres de los catálogos y la posición de cada estado.
+- **13 restricciones `CHECK`:** coordenadas dentro de rango y siempre las dos juntas, textos que no queden vacíos o con solo espacios en blanco de cualquier tipo (también tabuladores y saltos de línea), razón de cancelación solo si el reporte está cancelado, los estados correctos en cada tipo de movimiento del historial (una creación lleva solo el estado nuevo; un cambio de estado lleva los dos y distintos) y acciones correctivas siempre con descripción.
 
 Un `CHECK` solo ve la fila que se guarda: no puede consultar otra tabla. Las reglas que cruzan tablas quedan en el código, en un lugar fijo:
 
@@ -78,8 +78,8 @@ Esta sección trata de dónde y cómo se guardan los datos en el servidor. La pe
 |---|---|---|
 | Base de datos | MySQL 8.4 LTS | Relacional, con llaves foráneas, transacciones y `CHECK`. Es la que el equipo conoce y la versión con soporte largo |
 | Acceso a datos | Prisma 7.10.1, con el adaptador `mariadb` | Consultas parametrizadas siempre, tipos de TypeScript generados del esquema y migraciones versionadas. Se fijó la versión exacta porque `npm` instalaba una versión de prueba de Prisma 8 |
-| Sesiones | Redis 7.4 | Guarda las sesiones activas con vencimiento automático (sección 3.2) |
-| Entorno | Docker Compose | Los tres levantan la misma BD con un comando, sin instalar MySQL en Windows ni chocar con otro MySQL instalado |
+| Sesiones y límites | Redis 7.4 | Guarda lo que puede vencer solo: las sesiones activas (sección 3.2), los registros que esperan el código del correo y los contadores de los límites de intentos de login y de subida de fotos. Si se pierde, nadie pierde datos: solo vuelven a iniciar sesión |
+| Entorno | Docker Compose | Los tres levantan la misma BD con un comando, sin instalar MySQL en Windows ni chocar con otro MySQL instalado. En el servidor, el mismo archivo levanta también el backend y Caddy |
 
 ### 2.2 El esquema versionado
 
@@ -87,8 +87,9 @@ El esquema lo crean las **migraciones de Prisma** (`backend/prisma/migrations/`)
 
 - `esquema_inicial`: las 7 tablas, las llaves, los valores únicos y los primeros 3 `CHECK`.
 - `revision_restricciones`: los otros 10 `CHECK`, que salieron de revisar qué datos inconsistentes todavía aceptaba la BD.
+- `correo_y_textos`: dos huecos que encontró la revisión final. El correo no distinguía acentos (`josé@x.com` y `jose@x.com` eran el mismo, así que uno podía entrar a la cuenta del otro), y los `CHECK` de textos aceptaban un texto de puros tabuladores o saltos de línea, porque `TRIM` de MySQL solo quita espacios.
 
-Con migraciones, cada cambio del esquema queda en el historial de Git, y la BD de cada integrante y la del servidor se ponen al día con `npm run db:deploy`. Prisma no sabe declarar `CHECK`, así que se escriben a mano al final de cada `migration.sql`. Para leer el esquema completo de corrido, o crear la BD sin Node, está `database/waypoint.sql`, que se comprobó idéntico a la BD que dejan las migraciones.
+Con migraciones, cada cambio del esquema queda en el historial de Git, y la BD de cada integrante se pone al día con `npm run db:deploy`. En el servidor no hace falta correrlas: el contenedor del backend las aplica antes de arrancar. Prisma no sabe declarar `CHECK`, así que se escriben a mano al final de cada `migration.sql`. Para leer el esquema completo de corrido, o crear la BD sin Node, está `database/waypoint.sql`, que se comprobó idéntico a la BD que dejan las migraciones.
 
 **La semilla** (`npm run db:seed`) carga los roles, las categorías, los 4 estados y un operador de prueba. Es idempotente: se puede correr las veces que sea sin duplicar nada, y si el operador ya existe no le cambia la contraseña. El correo y la contraseña del operador salen del `.env`, no del código.
 
@@ -118,14 +119,15 @@ Las funciones devuelven cuántas filas cambiaron, y la API decide la respuesta.
 
 ### 2.5 Docker y el servidor
 
-En desarrollo, `docker compose up -d` levanta MySQL y Redis. En el servidor se usa el mismo archivo más `docker-compose.prod.yml`, que agrega `restart: always` y reduce la memoria de MySQL para que quepa en el servidor de 1 GB.
+En desarrollo, `docker compose up -d` levanta MySQL y Redis. En el servidor se usa el mismo archivo más `docker-compose.prod.yml`, que agrega `restart: always`, reduce la memoria de MySQL para que quepa en el servidor de 1 GB y suma el backend y Caddy (la parte de Harim, que da el HTTPS).
 
 | Decisión | Por qué |
 |---|---|
 | Un droplet de DigitalOcean de 6 USD al mes, el mismo del backend | Se cobra por segundo y el proyecto dura un mes. El backend llega a la BD sin salir del servidor |
 | Los datos en volúmenes de Docker | Sobreviven a reiniciar los contenedores y el servidor (es la prueba 9.2) |
-| MySQL y Redis escuchan solo en `127.0.0.1` | No se puede llegar a ellos desde internet. El firewall solo abre SSH (22) y el backend (80 y 443) |
-| Migraciones y semilla por un túnel SSH | El servidor no necesita Node para la BD, y el puerto de MySQL nunca se abre |
+| MySQL y Redis escuchan solo en `127.0.0.1` | No se puede llegar a ellos desde internet. El firewall de DigitalOcean solo abre SSH (22), HTTP y HTTPS (80 y 443) y el `ping`. Se comprobó desde fuera que el 3306 y el 6379 no responden |
+| El backend llega a la BD por la red interna de Docker | Usa los nombres de los servicios (`mysql`, `redis`), así que la contraseña nunca sale del servidor |
+| Las migraciones las aplica el backend al arrancar | Cada migración que se mergea a `main` llega a la BD con el siguiente despliegue, sin que nadie la corra a mano. El túnel SSH queda solo para ver la BD con Workbench |
 | Contraseñas solo en el `.env` del servidor | Nunca en el repositorio. Las de producción son distintas a las de desarrollo y se generan al azar |
 | 1 GB de memoria de intercambio (swap) | Con MySQL, Redis y el backend en 1 GB de RAM, evita que el sistema mate un proceso |
 
@@ -145,6 +147,8 @@ express.json  →  sanitizar  →  autenticar  →  requerirRol  →  validar  �
                  texto         token          permiso        campos
 ```
 
+La subida de fotos agrega dos pasos después de `validar`: el límite de 30 subidas por hora (`limitarSubidas`, en Redis) y la lectura de la imagen (`recibirImagen`, con `multer`, máximo 5 MB). Además, todas las respuestas llevan `X-Content-Type-Options: nosniff`, para que el navegador no trate una foto como si fuera otro tipo de archivo.
+
 El orden importa: primero se pide sesión y luego se revisa el cuerpo, para no revelar a alguien sin sesión qué campos valida cada ruta. Un usuario sin sesión recibe `401`, un usuario sin permiso `403`, y solo quien tiene permiso ve los errores de validación (`400`).
 
 ### 3.2 Autenticación
@@ -158,6 +162,8 @@ El orden importa: primero se pide sesión y luego se revisa el cuerpo, para no r
 | JWT sin estado | El logout no puede invalidar el token: sigue sirviendo hasta que vence | Descartada |
 | Lista negra de tokens cerrados | Si Redis pierde sus datos, los tokens cerrados vuelven a servir: falla de forma insegura | Descartada |
 | **Lista blanca de sesiones activas** | Si Redis pierde sus datos, todos vuelven a iniciar sesión: falla de forma segura | **Elegida** |
+
+**Verificación del correo.** La cuenta no se crea al registrarse, sino cuando la persona escribe el código de 6 dígitos que le llega al correo. Mientras tanto, el registro vive en Redis 10 minutos y la BD no cambia: así solo existen usuarios con un correo real, sin agregar una columna de "verificado" ni cambiar el login. El código se guarda firmado con el secreto del servidor, no tal cual, y la comparación se hace en un solo paso dentro de Redis para que dos peticiones al mismo tiempo no creen dos cuentas.
 
 **El rol no va en el token.** Se lee de la BD en cada petición. Si a alguien le quitan el rol de operador, pierde el acceso al instante, sin esperar a que venza su token. El secreto de firma debe tener al menos 16 caracteres (32 en el servidor, donde además no se acepta el valor de ejemplo del repositorio): si falta o es corto, el servidor se niega a firmar en vez de usar un secreto débil. También se rechazan los tokens con el algoritmo `none`.
 
@@ -200,9 +206,9 @@ Las pruebas automáticas corren con `npm test` desde `backend/` (vitest y supert
 
 | Qué se prueba | Archivos |
 |---|---|
-| Funciones de acceso a datos | `usuarios`, `reportes`, `evidencias`, `historial.integracion`, `evidencias.integracion`, `paginacion.integracion` |
-| Restricciones de la BD | `restricciones.integracion`: cada `CHECK`, llave y valor único rechaza lo que debe |
-| Autenticación y roles | `auth`, `contrasenas`, `redis` |
+| Funciones de acceso a datos | `usuarios`, `reportes`, `evidencias`, `historial.integracion`, `evidencias.integracion`, `paginacion.integracion`, `edicion-acciones.integracion` |
+| Restricciones de la BD | `restricciones.integracion`: cada `CHECK`, llave y valor único rechaza lo que debe. `correo-textos.integracion`: el correo con acentos y los textos de puros espacios en blanco |
+| Autenticación y roles | `auth`, `contrasenas`, `redis`, `sesiones-usuario` (cerrar las demás sesiones de un usuario) |
 | Validación y sanitización | `validacion`, `sanitizacion`, `sanitizacion.integracion` (inyección SQL contra la BD real) |
 | La cadena completa y las caídas | `cadena-middlewares`, `bd-caida`, `redis`, `redis-caido`, `app` |
 | Casos borde de la revisión final | Los archivos `*.revision*`: concurrencia real (doble clic, dos operadores, cancelar contra cambiar de estado), sesiones con Redis real que se cae a la mitad, errores reales de la BD, tokens raros y entradas maliciosas |
@@ -226,4 +232,6 @@ Las pruebas de la sección 9 del proyecto que tocan esta parte son la 9.2 (persi
 | La paginación repetía o saltaba reportes | Las fechas se guardan al segundo y dos reportes del mismo segundo no tenían orden fijo | Se ordena por fecha y luego por id |
 | Al cargar `waypoint.sql` los `CHECK` con acentos quedaban distintos | El cliente de MySQL leía el archivo en otra codificación | El script empieza con `SET NAMES utf8mb4` |
 | `npm install prisma` instalaba una versión de prueba de Prisma 8 | `npm` toma la etiqueta más reciente | Se fijó `7.10.1` en `package.json` |
+| `josé@x.com` y `jose@x.com` eran el mismo correo | La collation `utf8mb4_unicode_ci` no distingue acentos | Migración `correo_y_textos`: el correo pasó a `utf8mb4_0900_as_ci`, que sigue sin distinguir mayúsculas pero sí acentos |
+| Un título de puros tabuladores o saltos de línea pasaba el `CHECK` | `TRIM` de MySQL solo quita espacios | Los `CHECK` piden al menos un carácter que no sea espacio en blanco de ningún tipo (`REGEXP_LIKE`) |
 | En la computadora de un integrante el puerto 3306 ya estaba ocupado | Otro MySQL de otro proyecto | El puerto se cambia con `DB_PORT` en el `.env`, sin tocar `docker-compose.yml` |

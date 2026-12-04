@@ -97,4 +97,10 @@ describe('CORS', () => {
 
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
+
+  it('deja que la web lea Retry-After', async () => {
+    const res = await request(app).get('/health').set('Origin', 'http://localhost:8080');
+
+    expect(res.headers['access-control-expose-headers']).toBe('Retry-After');
+  });
 });

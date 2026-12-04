@@ -146,8 +146,10 @@ Las pruebas encontraron que Prisma **no escapa los comodines de `LIKE`** (`%` y 
 
 Las de BD real necesitan `docker compose up -d` con la BD migrada y sembrada; si no está, se saltan solas.
 
-## Qué falta (lo hace la API)
+## Cómo lo usa la API
 
-- Poner `validar(esquemas.xxx)` en cada ruta al crearla (#24, #30, #31, #38, #45, #46).
-- Responder `400 VALIDACION` con `campos: { id_categoria: "No existe" }` si `crearReporte` falla porque la categoría no existe (error `P2003` de Prisma), en vez de un `500`.
-- La subida de imágenes (`multipart/form-data`) no pasa por `express.json()`: su validación (tipo y tamaño) va con #45. El `:id` sí se valida con `esquemas.idReporte`.
+Lo que quedaba a cargo de la API ya está hecho:
+
+- Todas las rutas que reciben un cuerpo, filtros o un `:id` usan `validar(esquemas.xxx)`. Las que no reciben nada (`GET /auth/usuario`, `GET /categorias`, `GET /estados`, `POST /auth/logout`) no lo necesitan.
+- Si `crearReporte` o `editarReporte` fallan porque la categoría no existe (error `P2003` de Prisma), la API responde `400 VALIDACION` con `campos: { id_categoria: "No existe" }`, no un `500`.
+- La subida de fotos (`multipart/form-data`) no pasa por `express.json()` ni por `sanitizar`. Tiene sus propias revisiones en `middlewares/subida.ts` y `controllers/evidencias.ts`: una sola imagen de máximo 5 MB, que de verdad sea JPEG (se revisan sus primeros bytes, no la extensión), máximo 5 fotos de cada tipo por reporte y 30 subidas por hora por usuario. El nombre del archivo lo pone el servidor con un UUID. El `:id` sí se valida con `esquemas.idReporte`, antes de recibir la imagen.
