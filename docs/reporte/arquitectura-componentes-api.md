@@ -157,7 +157,7 @@ Quien quiera saber si una ruta pide ser operador lo lee ahí, sin abrir el contr
 
 ## 3. Descripción de la API REST
 
-La API vive en `https://api.waypoint.lifestyle` y tiene 21 rutas más `GET /health`. El documento de referencia, con la petición, la respuesta y los errores de cada ruta, es `docs/api.md`. Esta sección cuenta cómo se llegó a esa forma, qué hace cada grupo de rutas y por qué, y cómo cumple con lo que pide el PDF.
+La API vive en `https://api.waypoint.lifestyle` y tiene 21 rutas más `GET /health`. La petición, la respuesta y los errores de cada ruta, con ejemplos, están en `docs/api.md`; aquí van las decisiones.
 
 ### 3.1 Del borrador al contrato final
 
@@ -406,3 +406,39 @@ Del lado de la API se agregaron dos cosas. Los esquemas del correo: el código s
 | El primer PR de catálogos (#118) se cerró solo | Se borró su rama base con `git push --delete`, y GitHub cierra los PRs que dependen de esa rama | Se reabrió y se le cambió la base a `main`. Desde entonces las ramas base se borran desde la web, que sí les cambia la base a los PRs que dependen de ellas |
 | Desplegar la verificación del correo sola iba a romper el registro de la app | El registro dejó de responder con un token (ahora es `202` sin token) y la app esperaba uno | No se desplegó hasta que se mergeó también la pantalla del código de Santos (#143) |
 | El correo llegaba a no deseado | El registro `_dmarc` no estaba publicado en Hostinger | Se agregó con `p=reject`. Lo que falta con Outlook y la UAA está en la sección 4.2 |
+
+## 4. Lo que quedó fuera y los límites conocidos
+
+### 4.1 El login se limita por correo, no por dirección IP
+
+La forma más común de frenar a quien prueba contraseñas es limitar los intentos por dirección IP. Se descartó por cómo se va a usar Waypoint: en la universidad todos los teléfonos y computadoras conectados a la red salen a internet por la misma IP pública. Con un límite de 5 intentos por IP, cinco estudiantes que se equivocaran de contraseña en la misma hora dejarían sin poder entrar a todo el campus durante 15 minutos.
+
+Por eso el límite quedó por correo (sección 3.4.1), y eso tiene dos huecos que se conocen y no se cerraron:
+
+- **No frena a quien prueba una contraseña común contra muchos correos.** Cada correo tiene su propio contador, así que alguien con una lista de correos puede probar la misma contraseña en todos sin llegar a 5 en ninguno.
+- **Cualquiera puede bloquear la entrada de otra persona por 15 minutos.** Basta con fallar 5 veces con su correo. No le da acceso a la cuenta, pero sí le impide entrar a su dueño mientras dura la ventana.
+
+Lo que faltaría es un segundo límite por IP, mucho más alto que el del correo (por ejemplo, cientos de intentos por hora), para que no toque a un salón completo pero sí frene a un solo equipo que prueba miles de combinaciones. Ese límite va mejor en el proxy que en la API, porque corta la petición antes de que llegue a Node. Cuando se planeó, el proxy iba a ser Nginx (#47); con Caddy no viene incluido en la versión estándar, y habría que compilarlo con un módulo aparte, así que se dejó para después.
+
+### 4.2 El correo no llega bien a Outlook ni a la UAA
+
+En la prueba en producción (3 de diciembre) el código llegó a la bandeja de Gmail, pero a `outlook.com` llegó a no deseado y al correo institucional de la UAA no llegó, aunque Resend marcó los tres como entregados. Ese mismo día se encontró que el registro `_dmarc` no estaba publicado en Hostinger y se agregó, pero las pruebas de Outlook y de la UAA fueron antes y no se repitieron.
+
+Lo más probable es que Microsoft, que maneja tanto `outlook.com` como el correo de la UAA, desconfíe de un dominio recién creado, y que la UAA lo retenga en una cuarentena que solo ve su área de sistemas. No se pudo confirmar, porque rastrear el mensaje dentro de Microsoft 365 solo lo puede hacer un administrador de la universidad. Se decidió dejarlo así para esta entrega: quien se registre con un correo de Gmail recibe el código sin problema, y con Outlook lo encuentra en no deseado. El caso de la UAA es el que más pesa, porque es justo el correo que tendría un estudiante, y queda como pendiente pedirle a sistemas de la universidad que permita el dominio. El detalle de lo que se probó está en `docs/correo.md`.
+
+### 4.3 La web no puede leer `Retry-After`
+
+Cuando la API responde `429`, manda en el encabezado `Retry-After` cuántos segundos faltan para poder intentar otra vez. La pantalla del código del correo los usa para el reloj de "pedir otro código", y en iPhone y macOS funciona. En la web no, porque la web y la API están en dominios distintos y el navegador, por las reglas de CORS, solo deja que la página lea unos cuantos encabezados de la respuesta. `Retry-After` no está entre ellos, así que la web recibe el `429` pero no los segundos. Santos lo resolvió por su lado en la pantalla del código: si no llegan los segundos, la web espera 60, lo mismo que hay entre un código y otro. En el login la app no usa los segundos en ninguna plataforma: muestra el mensaje "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo".
+
+Se arregla en la API, no en el contrato: hay que agregar `exposedHeaders: ['Retry-After']` a la configuración de `cors` en `app.ts`, que le dice al navegador que ese encabezado sí se puede leer. Quedó para un PR chico del backend junto con los dos pendientes de la sección siguiente.
+
+### 4.4 Otros pendientes
+
+| Pendiente | Qué pasa hoy | Qué falta |
+|---|---|---|
+| Cerrar las demás sesiones al cambiar la contraseña | Si alguien cambia su contraseña porque cree que alguien más la conoce, las sesiones que ya estaban abiertas en otros dispositivos siguen sirviendo hasta que vencen (8 horas) | Julián ya hizo la función (`cerrarOtrasSesiones`); falta llamarla desde `PUT /auth/usuario` |
+| Revisar `JWT_SECRET` al arrancar | Si falta el secreto o es muy corto, la API arranca igual y falla hasta la primera petición que usa un token | Leerlo en `server.ts`, junto a la prueba de la BD, para que no arranque sin él |
+| Los datos de ubicación dentro de las fotos (EXIF) | Las fotos son públicas por su UUID. Si una trajera las coordenadas del GPS en sus datos internos, quien tenga el enlace las vería | Confirmar con Santos si la app las quita al convertir la foto a JPEG; si no, quitarlas en el servidor antes de guardar |
+| Respaldos automáticos de la BD | Los respaldos de la BD y de las fotos se sacan a mano antes de un cambio riesgoso | Una tarea programada (`cron`) con `mysqldump` en el servidor |
+| Un límite de login por IP | Ver la sección 4.1 | Un módulo de límite para Caddy, o hacerlo en la API con un umbral alto |
+
