@@ -103,3 +103,54 @@ El droplet es de Julián (#44), y su firewall de DigitalOcean deja pasar solo el
 - **Menos información para un atacante.** Express ya no manda `X-Powered-By` y Caddy quita `Server` y `Via`. Ningún error de la API muestra consultas, trazas ni rutas de archivos (sección 3.7).
 
 El detalle de cada configuración está en `docs/despliegue-backend.md`, `docs/despliegue-bd.md`, `docs/acceso-servidor.md` y `docs/correo.md`.
+
+## 2. Diagrama de componentes
+
+![Componentes del backend de Waypoint](diagramas/componentes.png)
+
+*Figura 2. Componentes del backend. En naranja lo que hizo Harim y en morado lo que hizo Julián; en verde dónde se guardan los datos. Fuente en `diagramas/componentes.mmd`.*
+
+### 2.1 Cómo se lee
+
+Una petición entra por arriba y baja. `app.ts` aplica lo que vale para todas las rutas, `sanitizar` limpia los textos, la ruta elige su cadena de middlewares y al final llega a un controlador, que es el único que decide qué responder. Abajo de los controladores quedan las piezas que no saben nada de HTTP: el token y las sesiones, el registro pendiente y el correo, el formato de error y la capa de datos. Ninguna de ellas recibe un `Request` ni manda un `Response`.
+
+Las fotos tienen un camino aparte. Para subirlas, la petición pasa por la ruta de evidencias con todos sus filtros y el controlador escribe el archivo en la carpeta. Para verlas, `GET /uploads/<archivo>` las sirve como archivos estáticos desde `app.ts`, sin pasar por ninguna ruta ni controlador.
+
+### 2.2 Qué hace cada componente
+
+| Componente | Archivos | Qué hace | Quién |
+|---|---|---|---|
+| Entrada | `app.ts`, `server.ts` | Arma la cadena global: quita `X-Powered-By`, agrega `nosniff`, CORS, el JSON de 20 KB, `/health` y `/uploads`. `server.ts` prueba la BD antes de abrir el puerto | Harim |
+| Sanitización | `middlewares/sanitizacion.ts` | Quita del texto lo que nunca escribe una persona: caracteres de control e invisibles, etiquetas HTML y llaves como `__proto__`. Las contraseñas no se tocan | Julián |
+| Rutas | `routes/auth.ts`, `catalogos.ts`, `reportes.ts`, `evidencias.ts` | Una línea por ruta: método, dirección y la cadena de funciones que la atiende | Harim |
+| Autenticación y roles | `auth/middleware.ts` | `autenticar` revisa el token y su sesión en Redis y lee al usuario de la BD; `requerirRol` y `soloOperador` revisan el rol | Julián |
+| Validación | `middlewares/validacion.ts`, `esquemas.ts` | Revisa el cuerpo, los parámetros y la URL contra el esquema de cada ruta y responde `400 VALIDACION` con `campos` | Julián (Harim agregó los esquemas del correo) |
+| Límite de subidas | `middlewares/limite-subidas.ts` | Cuenta las fotos de cada usuario por hora en Redis | Harim |
+| Recepción de la foto | `middlewares/subida.ts` | Lee la foto con Multer, en memoria, con un solo archivo y 5 MB como máximo | Harim |
+| Controladores | `controllers/auth.ts`, `catalogos.ts`, `reportes.ts`, `evidencias.ts` | Las reglas del sistema y la respuesta de cada ruta | Harim |
+| Token y sesiones | `auth/token.ts`, `sesiones.ts`, `contrasenas.ts` | El JWT, su sesión en Redis y el hash de la contraseña con bcrypt | Julián |
+| Registro pendiente y correo | `auth/registro-pendiente.ts`, `correo.ts` | Guarda el registro hasta que llega el código y manda el correo por Resend | Harim |
+| Errores | `errores.ts` | `enviarError`, el `404` de las rutas que no existen y el manejador que convierte cualquier falla en un error limpio | Harim |
+| Datos | `db/*.ts` | Una función por cada consulta, con Prisma. Las que escriben también guardan el historial en la misma transacción | Julián |
+
+### 2.3 Por qué se partió así
+
+**Rutas y controladores en carpetas separadas.** Las carpetas `routes/` y `controllers/` nacieron con la autenticación (#24) y desde ahí cada recurso tiene un archivo en cada una. En el archivo de rutas se ve en una sola pantalla qué rutas hay y qué revisa cada una antes de llegar al controlador, por ejemplo:
+
+```ts
+rutasReportes.patch("/:id/estado", autenticar, soloOperador, validar(esquemas.cambiarEstado), cambiarEstado);
+```
+
+Quien quiera saber si una ruta pide ser operador lo lee ahí, sin abrir el controlador. Todos los controladores siguen la misma forma: un encabezado `== CONTROLADOR X ==` y las secciones de importaciones, constantes y funciones.
+
+**El orden de la cadena importa.** `autenticar` va primero en todas las rutas protegidas, así que una petición sin token nunca llega a validar ni a leer la BD. En la subida de fotos, `limitarSubidas` va antes de `recibirImagen`: si el usuario ya pasó de 30 fotos en la hora, se le responde `429` antes de recibir los 5 MB de la foto en memoria. Y `GET /reportes/resumen` se declara antes de `GET /reportes/:id`, porque si no, Express toma "resumen" como si fuera un id.
+
+**El controlador traduce, la capa de datos no.** Las funciones de Julián devuelven resultados como `no_encontrado`, `no_editable` o `sin_permiso`, o el número de filas que cambiaron, y el controlador decide qué código HTTP les toca. Así la capa de datos se prueba sin levantar un servidor y el contrato de la API vive en un solo lugar.
+
+**La respuesta se arma campo por campo.** Prisma devuelve los nombres en camelCase (`nombreUsuario`) y el contrato los pide como en la BD (`nombre_usuario`). En lugar de convertir el objeto completo, cada recurso tiene su función (`usuarioRespuesta`, `reporteRespuesta`, `historialRespuesta`, `evidenciaRespuesta`) que copia uno por uno los campos que van en la respuesta. Por eso el hash de la contraseña no puede salir por accidente: aunque una consulta lo trajera, ninguna de esas funciones lo copia.
+
+**Un solo formato de error para todo.** Todos los errores pasan por `enviarError` o por el manejador de `errores.ts`, así que la app tiene un solo lugar donde leerlos (`ErrorApi`, en la parte de Santos). El manejador va al final de la cadena y atrapa lo que nadie esperaba: responde `500 ERROR_INTERNO` sin detalles y deja el error completo en la consola del servidor.
+
+**Las fotos en archivos propios.** Las evidencias tienen su propio archivo de rutas y su propio controlador aunque cuelgan de `/reportes/:id`. Se hizo así porque la subida (#45, PR #126) se programó al mismo tiempo que la administración (#36 a #38, PR #125), que tocaba los archivos de reportes, y separarlas evitó un conflicto entre las dos ramas.
+
+**Las piezas con Redis se pueden cambiar en las pruebas.** El almacén de sesiones de Julián tiene una versión en memoria, y `autenticar` recibe por parámetro dónde buscar la sesión y el usuario. Con eso las pruebas de las rutas corren sin Redis ni MySQL cuando no hace falta, y las que sí necesitan la BD se marcan como de integración.
